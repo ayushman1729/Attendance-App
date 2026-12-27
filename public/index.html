@@ -343,11 +343,10 @@
                   <th>Date &amp; Time</th>
                   <th>Location</th>
                   <th>Note</th>
-                  <th>Action</th>
                 </tr>
               </thead>
               <tbody id="attendanceTableBody">
-                <tr><td colspan="7" class="empty-state">No attendance records yet.</td></tr>
+                <tr><td colspan="6" class="empty-state">No attendance records yet.</td></tr>
               </tbody>
             </table>
           </div>
@@ -560,6 +559,37 @@
       </div>
       <img id="photoModalImg" class="photo-modal-img" alt="Attendance selfie" />
       <div id="photoModalMeta" style="font-size:0.85rem;color:var(--text-muted);"></div>
+    </div>
+  </div>
+
+  <!-- Delete Employee Password Confirmation Modal -->
+  <div id="delEmpModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-title" style="color:var(--danger);">Delete Employee</div>
+        <button id="closeDelEmpModal" class="modal-close" type="button">&times;</button>
+      </div>
+      <p id="delEmpText" style="font-size:0.88rem;color:var(--text);margin-bottom:14px;">
+        Enter your Admin Password to permanently delete this employee and all their records.
+      </p>
+      <form id="delEmpForm">
+        <input id="delEmpId" type="hidden" />
+        <div class="field">
+          <label class="field-label" for="delEmpPassword">Admin Password</label>
+          <div class="pwd-wrap">
+            <input id="delEmpPassword" type="password" required placeholder="Enter admin password" autocomplete="current-password" />
+            <button type="button" class="pwd-toggle" data-toggle-pwd="delEmpPassword" aria-label="Show or hide password" title="Show/Hide">
+              <svg class="icon-eye" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="icon-eye-off hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+            </button>
+          </div>
+        </div>
+        <div id="delEmpError" class="emp-error hidden" style="margin-bottom:12px;"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button id="cancelDelEmpBtn" class="btn btn-outline" type="button">Cancel</button>
+          <button type="submit" class="btn btn-danger" style="background:var(--danger);color:#fff;">Confirm Delete</button>
+        </div>
+      </form>
     </div>
   </div>
 

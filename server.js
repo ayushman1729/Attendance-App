@@ -927,6 +927,14 @@ app.put('/api/admin/employees/:id', requireAdmin, async (req, res) => {
 app.delete('/api/admin/employees/:id', requireAdmin, async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
+    const adminPassword = String(req.headers['x-admin-password'] || (req.body && req.body.admin_password) || '');
+    if (!adminPassword) {
+      return res.status(401).json({ error: 'Admin password is required to delete an employee.' });
+    }
+    const admin = await queryOne('SELECT password_hash FROM admins WHERE id = ?', [req.admin.id]);
+    if (!admin || !verifyPassword(adminPassword, admin.password_hash)) {
+      return res.status(401).json({ error: 'Wrong admin password. Employee was NOT deleted.' });
+    }
     if (!isPostgres) {
       const photos = await queryAll('SELECT photo_filename FROM attendance WHERE employee_id = ?', [id]);
       for (const p of photos) {

@@ -283,7 +283,7 @@
       const rows = data.records || [];
 
       if (rows.length === 0) {
-        attendanceTableBody.innerHTML = '<tr><td colspan="7" class="empty-state">No attendance records found.</td></tr>';
+        attendanceTableBody.innerHTML = '<tr><td colspan="6" class="empty-state">No attendance records found.</td></tr>';
         return;
       }
 
@@ -322,9 +322,6 @@
                 <a class="map-link" href="${mapUrl}" target="_blank" rel="noopener">View Map &#8599;</a>
               </td>
               <td style="max-width:160px;font-size:0.82rem;color:var(--text-muted);">${escapeHtml(r.note || '—')}</td>
-              <td>
-                <button class="btn btn-danger btn-sm" type="button" data-del-att="${r.id}">Delete</button>
-              </td>
             </tr>
           `;
         })
@@ -336,23 +333,6 @@
           photoModalImg.src = img.dataset.photo;
           photoModalMeta.textContent = img.dataset.meta;
           photoModal.classList.remove('hidden');
-        });
-      });
-
-      attendanceTableBody.querySelectorAll('[data-del-att]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          if (!confirm('Delete this attendance record and its photo?')) return;
-          try {
-            const r = await apiFetch(`/api/admin/attendance/${btn.dataset.delAtt}`, { method: 'DELETE' });
-            const d = await r.json();
-            if (r.ok) {
-              window.showToast(d.message, 'success');
-              loadAttendance();
-              loadStats();
-            } else {
-              window.showToast(d.error || 'Delete failed.', 'error');
-            }
-          } catch (_) {}
         });
       });
     } catch (_) {}
@@ -594,20 +574,10 @@
       });
 
       employeesTableBody.querySelectorAll('[data-del-emp]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          if (!confirm('Delete this employee and all their attendance records?')) return;
-          try {
-            const r = await apiFetch(`/api/admin/employees/${btn.dataset.delEmp}`, { method: 'DELETE' });
-            const d = await r.json();
-            if (r.ok) {
-              window.showToast(d.message, 'success');
-              loadEmployees();
-              loadStats();
-              loadAttendance();
-            } else {
-              window.showToast(d.error || 'Failed to delete employee.', 'error');
-            }
-          } catch (_) {}
+        btn.addEventListener('click', () => {
+          const emp = employeesCache.find((x) => x.id === Number(btn.dataset.delEmp));
+          if (!emp) return;
+          openDeleteEmpModal(emp);
         });
       });
     } catch (_) {}
@@ -766,6 +736,68 @@
   photoModal.addEventListener('click', (e) => {
     if (e.target === photoModal) photoModal.classList.add('hidden');
   });
+
+  // Delete Employee Password Confirmation Modal
+  const delEmpModal = document.getElementById('delEmpModal');
+  const closeDelEmpModal = document.getElementById('closeDelEmpModal');
+  const cancelDelEmpBtn = document.getElementById('cancelDelEmpBtn');
+  const delEmpForm = document.getElementById('delEmpForm');
+  const delEmpId = document.getElementById('delEmpId');
+  const delEmpText = document.getElementById('delEmpText');
+  const delEmpPassword = document.getElementById('delEmpPassword');
+  const delEmpError = document.getElementById('delEmpError');
+
+  function openDeleteEmpModal(emp) {
+    delEmpId.value = emp.id;
+    delEmpText.innerHTML = `Enter your <strong>Admin Password</strong> to permanently delete <strong>${escapeHtml(emp.name)}</strong> (${escapeHtml(emp.mobile)}) and all their attendance records.`;
+    delEmpPassword.value = '';
+    delEmpError.classList.add('hidden');
+    delEmpModal.classList.remove('hidden');
+    setTimeout(() => delEmpPassword.focus(), 50);
+  }
+  function hideDeleteEmpModal() {
+    delEmpModal.classList.add('hidden');
+    delEmpPassword.value = '';
+    delEmpError.classList.add('hidden');
+  }
+  if (closeDelEmpModal) closeDelEmpModal.addEventListener('click', hideDeleteEmpModal);
+  if (cancelDelEmpBtn) cancelDelEmpBtn.addEventListener('click', hideDeleteEmpModal);
+  if (delEmpForm) {
+    delEmpForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      delEmpError.classList.add('hidden');
+      const pwd = delEmpPassword.value;
+      if (!pwd) {
+        delEmpError.textContent = 'Please enter your admin password.';
+        delEmpError.classList.remove('hidden');
+        return;
+      }
+      try {
+        const res = await fetch(`/api/admin/employees/${delEmpId.value}`, {
+          method: 'DELETE',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${getToken()}`,
+            'x-admin-password': pwd,
+          },
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          delEmpError.textContent = data.error || 'Wrong admin password.';
+          delEmpError.classList.remove('hidden');
+          return;
+        }
+        window.showToast(data.message, 'success');
+        hideDeleteEmpModal();
+        loadEmployees();
+        loadStats();
+        loadAttendance();
+      } catch (_) {
+        delEmpError.textContent = 'Network error. Please try again.';
+        delEmpError.classList.remove('hidden');
+      }
+    });
+  }
 
   // Forgot Password modal
   const openForgotPwdBtn = document.getElementById('openForgotPwdBtn');
