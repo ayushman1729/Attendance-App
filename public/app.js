@@ -307,12 +307,11 @@ async function lookupEmployee(rawMobile) {
       pinWrapper.classList.add('hidden');
     }
     empPreview.classList.remove('hidden');
-    // Save session in localStorage (24h expiry) so refresh/tab reopen keeps employee logged in
+    // Security: save ONLY mobile number in localStorage (never store PIN/password in browser!)
     try {
-      localStorage.setItem(
-        'attendflow_emp_session',
-        JSON.stringify({ mobile: data.employee.mobile, pin: pinVal, saved_at: Date.now() })
-      );
+      localStorage.setItem('attendflow_emp_mobile', data.employee.mobile);
+      localStorage.removeItem('attendflow_emp_session');
+      sessionStorage.removeItem('attendflow_emp_session');
     } catch (_) {}
     loadMyHistory(data.employee.mobile);
   } catch (err) {
@@ -344,6 +343,7 @@ if (empLogoutBtn) {
   empLogoutBtn.addEventListener('click', () => {
     state.employee = null;
     try {
+      localStorage.removeItem('attendflow_emp_mobile');
       localStorage.removeItem('attendflow_emp_session');
       sessionStorage.removeItem('attendflow_emp_session');
     } catch (_) {}
@@ -720,16 +720,19 @@ document.querySelectorAll('[data-toggle-pwd]').forEach((btn) => {
   });
 });
 
-// Initialize on load (and restore employee login across refreshes for 24h)
+// Initialize on load (prefill ONLY saved mobile number; require PIN again on refresh)
 loadPublicConfig().then(() => {
   try {
-    const raw = localStorage.getItem('attendflow_emp_session') || sessionStorage.getItem('attendflow_emp_session');
-    const saved = JSON.parse(raw || 'null');
-    const maxAgeMs = 24 * 60 * 60 * 1000;
-    if (saved && saved.mobile && (!saved.saved_at || Date.now() - saved.saved_at < maxAgeMs)) {
-      mobileInput.value = saved.mobile;
-      if (pinInput && saved.pin) pinInput.value = saved.pin;
-      lookupEmployee(saved.mobile);
+    // Wipe any legacy saved PIN session immediately
+    localStorage.removeItem('attendflow_emp_session');
+    sessionStorage.removeItem('attendflow_emp_session');
+    const savedMobile = localStorage.getItem('attendflow_emp_mobile') || '';
+    if (savedMobile && /^\d{10}$/.test(savedMobile)) {
+      mobileInput.value = savedMobile;
+      if (pinInput) {
+        pinInput.value = '';
+        pinInput.focus();
+      }
     }
   } catch (_) {}
 });
