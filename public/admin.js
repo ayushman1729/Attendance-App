@@ -1098,8 +1098,8 @@
     salMonthlyInput.value = row.monthly_salary || 0;
     salShiftHours.value = row.shift_hours || 8;
     salWeekOff.value = String(row.week_off_day ?? -1);
-    plDateInput.value = '';
-    plNoteInput.value = '';
+    if (plDateInput) plDateInput.value = '';
+    if (plNoteInput) plNoteInput.value = '';
     renderPaidLeavesList(row);
     salaryModal.classList.remove('hidden');
   }

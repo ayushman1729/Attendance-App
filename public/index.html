@@ -734,16 +734,11 @@
       </form>
 
       <div style="border-top:1px solid var(--border);padding-top:14px;">
-        <div style="font-size:0.9rem;font-weight:700;margin-bottom:4px;">Paid Leave Calendar (click a date to toggle)</div>
+        <div style="font-size:0.9rem;font-weight:700;margin-bottom:4px;">Extra Paid Leave Calendar (tap a date)</div>
         <div style="font-size:0.74rem;color:var(--text-muted);margin-bottom:8px;">
-          Weekly off days are highlighted automatically. Tap any date to mark/unmark extra paid leave.
+          Your weekly off day above is already highlighted in blue automatically. Tap any other date to mark/unmark an extra paid holiday (like a festival).
         </div>
         <div id="paidLeaveCalendar" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:12px;"></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-          <input id="plDateInput" type="date" style="flex:1;min-width:140px;" />
-          <input id="plNoteInput" type="text" maxlength="100" placeholder="Reason (e.g., Festival)" style="flex:1;min-width:140px;" />
-          <button id="addPaidLeaveBtn" type="button" class="btn btn-success btn-sm">+ Add</button>
-        </div>
         <div id="paidLeavesList" style="font-size:0.82rem;color:var(--text-muted);">No extra paid leave dates for this month.</div>
       </div>
 
