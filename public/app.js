@@ -175,6 +175,10 @@ async function loadMyHistory(mobile) {
     if (!data.days || data.days.length === 0) {
       myHistoryBody.innerHTML = '<tr><td colspan="4" class="empty-state" style="padding:18px;">No attendance marked yet.</td></tr>';
     } else {
+      const todayIso = (() => {
+        const n = new Date();
+        return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+      })();
       myHistoryBody.innerHTML = data.days
         .map((d) => {
           const dt = new Date(d.date + 'T00:00:00');
@@ -183,8 +187,13 @@ async function loadMyHistory(mobile) {
             month: 'short',
             weekday: 'short',
           });
+          const isPast = d.date < todayIso;
+          const openTag = isPast
+            ? '<span style="color:var(--danger);font-size:0.74rem;font-weight:700;">Missed Out</span>'
+            : '<span style="color:var(--success);font-size:0.74rem;font-weight:600;">Active</span>';
           const sessions = d.sessions && d.sessions.length > 0 ? d.sessions : [];
           const multi = sessions.length > 1;
+          const hasOpen = sessions.some((s) => !s.check_out);
           const inCol = multi
             ? sessions
                 .map(
@@ -200,22 +209,30 @@ async function loadMyHistory(mobile) {
                     `<div style="white-space:nowrap;line-height:1.6;"><span style="color:var(--text-muted);font-size:0.72rem;font-weight:700;">S${idx + 1}:</span> ${
                       s.check_out
                         ? `<span style="color:var(--warning);font-weight:600;">${formatTimeShort(s.check_out)}</span>`
-                        : '<span style="color:var(--success);font-size:0.75rem;">Active</span>'
+                        : openTag
                     }</div>`
                 )
                 .join('')
-            : `<span style="color:var(--warning);font-weight:600;white-space:nowrap;">${formatTimeShort(d.check_out)}</span>`;
+            : hasOpen
+              ? openTag
+              : `<span style="color:var(--warning);font-weight:600;white-space:nowrap;">${formatTimeShort(d.check_out)}</span>`;
           const totalCol = multi
             ? sessions
                 .map(
                   (s) =>
                     `<div style="white-space:nowrap;line-height:1.6;color:var(--text-muted);font-weight:600;font-size:0.8rem;">${
-                      s.check_out ? formatDuration(s.duration_minutes) : '<span style="color:var(--success);font-size:0.74rem;">Active</span>'
+                      s.check_out
+                        ? formatDuration(s.duration_minutes)
+                        : s.missed_out
+                          ? `<span style="color:var(--danger);font-size:0.74rem;font-weight:700;">${formatDuration(s.duration_minutes)} (Missed)</span>`
+                          : '<span style="color:var(--success);font-size:0.74rem;">Active</span>'
                     }</div>`
                 )
                 .join('') +
               `<div style="margin-top:4px;padding-top:4px;border-top:1px solid var(--border);font-weight:700;color:var(--primary);white-space:nowrap;">${formatDuration(d.duration_minutes)} total</div>`
-            : `<span style="font-weight:700;white-space:nowrap;">${formatDuration(d.duration_minutes)}</span>`;
+            : hasOpen && isPast
+              ? `<span style="color:var(--danger);font-weight:700;font-size:0.82rem;white-space:nowrap;">${formatDuration(d.duration_minutes)} (Missed)</span>`
+              : `<span style="font-weight:700;white-space:nowrap;">${formatDuration(d.duration_minutes)}</span>`;
           return `
             <tr>
               <td style="font-weight:600;vertical-align:top;white-space:nowrap;">${dateLabel}</td>

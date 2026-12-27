@@ -300,14 +300,17 @@
               : '<span class="pill pill-warning">Check-Out</span>';
           const mapUrl = `https://www.google.com/maps?q=${encodeURIComponent(r.latitude)},${encodeURIComponent(r.longitude)}`;
 
-          return `
-            <tr>
-              <td>
-                <img class="thumb" src="${photoUrl}" alt="${escapeHtml(r.employee_name)}"
+          const photoCell =
+            r.photo_filename === 'manual_admin_out'
+              ? '<span class="pill pill-primary" style="font-size:0.7rem;">Manual</span>'
+              : `<img class="thumb" src="${photoUrl}" alt="${escapeHtml(r.employee_name)}"
                   data-photo="${photoUrl}"
                   data-title="${escapeHtml(r.employee_name)} (${r.type})"
-                  data-meta="${dateStr} at ${timeStr} • ${r.distance_meters}m from office" />
-              </td>
+                  data-meta="${dateStr} at ${timeStr} • ${r.distance_meters}m from office" />`;
+
+          return `
+            <tr>
+              <td>${photoCell}</td>
               <td>
                 <div style="font-weight:600;">${escapeHtml(r.employee_name)}</div>
                 <div style="font-size:0.78rem;color:var(--text-muted);">${escapeHtml(r.mobile)}</div>
@@ -411,12 +414,28 @@
       repAbsent.textContent = data.summary.absent_days;
       repHours.textContent = fmtDuration(data.summary.total_minutes);
 
+      const todayIso = (() => {
+        const n = new Date();
+        return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+      })();
+
       reportTableBody.innerHTML = data.days
         .map((d) => {
-          let badge = '<span class="pill" style="background:var(--bg);color:var(--text-muted);">Upcoming</span>';
-          if (d.status === 'PRESENT') badge = '<span class="pill pill-success">Present</span>';
-          if (d.status === 'ABSENT') badge = '<span class="pill pill-danger">Absent</span>';
+          const isPast = d.date < todayIso;
           const sessions = d.sessions && d.sessions.length > 0 ? d.sessions : [];
+          const hasOpen = sessions.some((s) => !s.check_out);
+          const openTag = isPast
+            ? '<span style="color:var(--danger);font-size:0.74rem;font-weight:700;">Missed Out</span>'
+            : '<span style="color:var(--success);font-size:0.74rem;font-weight:600;">Active</span>';
+
+          let badge = '<span class="pill" style="background:var(--bg);color:var(--text-muted);">Upcoming</span>';
+          if (d.status === 'PRESENT') {
+            badge = hasOpen && isPast
+              ? '<span class="pill pill-warning">Missed Out</span>'
+              : '<span class="pill pill-success">Present</span>';
+          }
+          if (d.status === 'ABSENT') badge = '<span class="pill pill-danger">Absent</span>';
+
           const multi = sessions.length > 1;
           const inCol = multi
             ? sessions
@@ -433,22 +452,34 @@
                     `<div style="white-space:nowrap;line-height:1.6;"><span style="color:var(--text-muted);font-size:0.72rem;font-weight:700;">S${idx + 1}:</span> ${
                       s.check_out
                         ? `<span style="color:var(--warning);font-weight:600;">${fmtTime(s.check_out)}</span>`
-                        : '<span style="color:var(--success);font-size:0.75rem;">Active</span>'
+                        : openTag
                     }</div>`
                 )
                 .join('')
-            : `<span style="color:var(--warning);font-weight:600;white-space:nowrap;">${fmtTime(d.check_out)}</span>`;
+            : hasOpen
+              ? openTag
+              : `<span style="color:var(--warning);font-weight:600;white-space:nowrap;">${fmtTime(d.check_out)}</span>`;
+          const manualBtn =
+            hasOpen
+              ? `<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-manual-out="${d.date}" data-emp-id="${data.employee.id}" data-emp-name="${escapeHtml(data.employee.name)}">+ Mark Out</button></div>`
+              : '';
           const totalCol = multi
             ? sessions
                 .map(
                   (s) =>
                     `<div style="white-space:nowrap;line-height:1.6;color:var(--text-muted);font-weight:600;font-size:0.8rem;">${
-                      s.check_out ? fmtDuration(s.duration_minutes) : '<span style="color:var(--success);font-size:0.74rem;">Active</span>'
+                      s.check_out
+                        ? fmtDuration(s.duration_minutes)
+                        : s.missed_out
+                          ? `<span style="color:var(--danger);font-size:0.74rem;font-weight:700;">${fmtDuration(s.duration_minutes)} (Missed)</span>`
+                          : '<span style="color:var(--success);font-size:0.74rem;">Active</span>'
                     }</div>`
                 )
                 .join('') +
-              `<div style="margin-top:4px;padding-top:4px;border-top:1px solid var(--border);font-weight:700;color:var(--primary);white-space:nowrap;">${fmtDuration(d.duration_minutes)} total</div>`
-            : `<span style="font-weight:700;white-space:nowrap;">${fmtDuration(d.duration_minutes)}</span>`;
+              `<div style="margin-top:4px;padding-top:4px;border-top:1px solid var(--border);font-weight:700;color:var(--primary);white-space:nowrap;">${fmtDuration(d.duration_minutes)} total</div>${manualBtn}`
+            : hasOpen && isPast
+              ? `<span style="color:var(--danger);font-weight:700;font-size:0.82rem;white-space:nowrap;">${fmtDuration(d.duration_minutes)} (Missed)</span>${manualBtn}`
+              : `<span style="font-weight:700;white-space:nowrap;">${fmtDuration(d.duration_minutes)}</span>${manualBtn}`;
           return `
             <tr>
               <td style="font-weight:600;vertical-align:top;white-space:nowrap;">${d.date}</td>
@@ -461,6 +492,12 @@
           `;
         })
         .join('');
+
+      reportTableBody.querySelectorAll('[data-manual-out]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          openManualOutModal(btn.dataset.empId, btn.dataset.empName, btn.dataset.manualOut);
+        });
+      });
     } catch (_) {
       window.showToast('Error loading monthly report.', 'error');
     }
@@ -737,6 +774,71 @@
   photoModal.addEventListener('click', (e) => {
     if (e.target === photoModal) photoModal.classList.add('hidden');
   });
+
+  // Manual Check-Out Modal (Admin password protected)
+  const manualOutModal = document.getElementById('manualOutModal');
+  const closeManualOutModal = document.getElementById('closeManualOutModal');
+  const cancelManualOutBtn = document.getElementById('cancelManualOutBtn');
+  const manualOutForm = document.getElementById('manualOutForm');
+  const manualOutEmpId = document.getElementById('manualOutEmpId');
+  const manualOutDate = document.getElementById('manualOutDate');
+  const manualOutText = document.getElementById('manualOutText');
+  const manualOutTime = document.getElementById('manualOutTime');
+  const manualOutNote = document.getElementById('manualOutNote');
+  const manualOutPassword = document.getElementById('manualOutPassword');
+  const manualOutError = document.getElementById('manualOutError');
+
+  function openManualOutModal(empId, empName, date) {
+    manualOutEmpId.value = empId;
+    manualOutDate.value = date;
+    manualOutText.innerHTML = `Set Check-Out time for <strong>${escapeHtml(empName)}</strong> on <strong>${escapeHtml(date)}</strong> (replaces 4h Missed auto-credit).`;
+    manualOutTime.value = '18:00';
+    manualOutNote.value = '';
+    manualOutPassword.value = '';
+    manualOutError.classList.add('hidden');
+    manualOutModal.classList.remove('hidden');
+    setTimeout(() => manualOutTime.focus(), 50);
+  }
+  function hideManualOutModal() {
+    manualOutModal.classList.add('hidden');
+    manualOutPassword.value = '';
+    manualOutError.classList.add('hidden');
+  }
+  if (closeManualOutModal) closeManualOutModal.addEventListener('click', hideManualOutModal);
+  if (cancelManualOutBtn) cancelManualOutBtn.addEventListener('click', hideManualOutModal);
+  if (manualOutForm) {
+    manualOutForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      manualOutError.classList.add('hidden');
+      try {
+        const res = await apiFetch('/api/admin/attendance/manual-checkout', {
+          method: 'POST',
+          body: JSON.stringify({
+            employee_id: Number(manualOutEmpId.value),
+            date: manualOutDate.value,
+            time: manualOutTime.value,
+            note: manualOutNote.value.trim(),
+            admin_password: manualOutPassword.value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          manualOutError.textContent = data.error || 'Could not save Check-Out.';
+          manualOutError.classList.remove('hidden');
+          return;
+        }
+        window.showToast(data.message, 'success');
+        const empId = Number(manualOutEmpId.value);
+        hideManualOutModal();
+        loadReport(empId);
+        loadAttendance();
+        loadStats();
+      } catch (_) {
+        manualOutError.textContent = 'Network error. Please try again.';
+        manualOutError.classList.remove('hidden');
+      }
+    });
+  }
 
   // Delete Employee Password Confirmation Modal
   const delEmpModal = document.getElementById('delEmpModal');

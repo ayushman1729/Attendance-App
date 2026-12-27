@@ -146,11 +146,14 @@ app.get('/api/employees/lookup/:mobile', async (req, res) => {
   }
 });
 
+const MISSED_OUT_MINUTES = 240; // 4 hours default credit for forgotten Check-Out on past dates
+
 // Helper: pair alternating IN/OUT scans into sessions and calculate exact total worked minutes
-function pairSessions(scans) {
+function pairSessions(scans, dateStr, todayStr) {
   const sessions = [];
   let openIn = null;
   let totalMinutes = 0;
+  let hasMissedOut = false;
 
   for (const s of scans) {
     if (s.type === 'IN') {
@@ -160,17 +163,25 @@ function pairSessions(scans) {
       const diff = new Date(outTime).getTime() - new Date(openIn).getTime();
       const mins = diff > 0 ? Math.round(diff / 60000) : 0;
       totalMinutes += mins;
-      sessions.push({ check_in: openIn, check_out: outTime, duration_minutes: mins });
+      sessions.push({ check_in: openIn, check_out: outTime, duration_minutes: mins, missed_out: false });
       openIn = null;
     }
   }
   if (openIn) {
-    sessions.push({ check_in: openIn, check_out: null, duration_minutes: null });
+    const isPast = Boolean(dateStr && todayStr && dateStr < todayStr);
+    if (isPast) {
+      hasMissedOut = true;
+      totalMinutes += MISSED_OUT_MINUTES;
+      sessions.push({ check_in: openIn, check_out: null, duration_minutes: MISSED_OUT_MINUTES, missed_out: true });
+    } else {
+      sessions.push({ check_in: openIn, check_out: null, duration_minutes: null, missed_out: false });
+    }
   }
 
   return {
     sessions,
     session_count: sessions.length,
+    has_missed_out: hasMissedOut,
     total_minutes: sessions.some((x) => x.duration_minutes !== null) ? totalMinutes : null,
     first_in: sessions.length > 0 ? sessions[0].check_in : null,
     last_out: [...sessions].reverse().find((x) => x.check_out)?.check_out || null,
@@ -216,14 +227,16 @@ app.get('/api/employees/history/:mobile', async (req, res) => {
       byDate[r.date].push(r);
     }
 
+    const todayStr = getTodayDateString();
     const days = Object.entries(byDate)
       .map(([date, scans]) => {
-        const paired = pairSessions(scans);
+        const paired = pairSessions(scans, date, todayStr);
         return {
           date,
           check_in: paired.first_in,
           check_out: paired.last_out,
           duration_minutes: paired.total_minutes,
+          has_missed_out: paired.has_missed_out,
           session_count: paired.session_count,
           sessions: paired.sessions,
           scan_count: scans.length,
@@ -654,15 +667,17 @@ app.get('/api/admin/report', requireAdmin, async (req, res) => {
       let lastOut = null;
       let sessionCount = 0;
       let sessionsList = [];
+      let hasMissedOut = false;
       if (scans && scans.length > 0) {
         status = 'PRESENT';
         presentDays++;
-        const paired = pairSessions(scans);
+        const paired = pairSessions(scans, dateStr, todayStr);
         firstIn = paired.first_in;
         lastOut = paired.last_out;
         durationMinutes = paired.total_minutes;
         sessionCount = paired.session_count;
         sessionsList = paired.sessions;
+        hasMissedOut = paired.has_missed_out;
         if (durationMinutes !== null) totalMinutes += durationMinutes;
       } else if (!isFuture) {
         status = 'ABSENT';
@@ -676,6 +691,7 @@ app.get('/api/admin/report', requireAdmin, async (req, res) => {
         check_in: firstIn,
         check_out: lastOut,
         duration_minutes: durationMinutes,
+        has_missed_out: hasMissedOut,
         session_count: sessionCount,
         sessions: sessionsList,
         scan_count: scans ? scans.length : 0,
@@ -786,20 +802,25 @@ app.get('/api/admin/report/export-xlsx', async (req, res) => {
         const isFuture = d > defaultTo;
         if (scans && scans.length > 0) {
           presentDays++;
-          const paired = pairSessions(scans);
+          const paired = pairSessions(scans, d, defaultTo);
+          const hasMissed = paired.has_missed_out;
           const durMin = paired.total_minutes;
           if (durMin !== null) totalMinutes += durMin;
-          row[d] = durMin !== null ? fmtMinutesSimple(durMin) : 'P';
+          if (hasMissed) {
+            row[d] = `${fmtMinutesSimple(durMin)} (Missed)`;
+          } else {
+            row[d] = durMin !== null ? fmtMinutesSimple(durMin) : 'P';
+          }
           detailRows.push({
             Date: d,
             Code: emp.employee_code,
             Name: emp.name,
             Mobile: emp.mobile,
-            Status: 'PRESENT',
+            Status: hasMissed ? 'MISSED OUT' : 'PRESENT',
             Sessions: paired.session_count,
             'First Check-In': fmtTimeIST(paired.first_in),
             'Last Check-Out': fmtTimeIST(paired.last_out),
-            'Working Time': fmtMinutesSimple(durMin),
+            'Working Time': hasMissed ? `${fmtMinutesSimple(durMin)} (Missed Out)` : fmtMinutesSimple(durMin),
             Minutes: durMin || 0,
           });
         } else if (!isFuture) {
@@ -843,6 +864,68 @@ app.get('/api/admin/report/export-xlsx', async (req, res) => {
   } catch (err) {
     console.error('Excel export error:', err);
     res.status(500).json({ error: 'Failed to export Excel report.' });
+  }
+});
+
+// Admin manual Check-Out for a forgotten session (requires admin password)
+app.post('/api/admin/attendance/manual-checkout', requireAdmin, async (req, res) => {
+  try {
+    const employeeId = parseInt(req.body.employee_id, 10);
+    const date = String(req.body.date || '').trim();
+    const time = String(req.body.time || '').trim(); // HH:MM (IST)
+    const note = String(req.body.note || '').trim().slice(0, 180) || 'Manual Check-Out by Admin';
+    const adminPassword = String(req.body.admin_password || '');
+
+    if (!adminPassword) {
+      return res.status(401).json({ error: 'Admin password is required.' });
+    }
+    const admin = await queryOne('SELECT password_hash FROM admins WHERE id = ?', [req.admin.id]);
+    if (!admin || !verifyPassword(adminPassword, admin.password_hash)) {
+      return res.status(401).json({ error: 'Wrong admin password.' });
+    }
+    if (!employeeId || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) {
+      return res.status(400).json({ error: 'Valid employee, date, and time (HH:MM) are required.' });
+    }
+
+    const emp = await queryOne('SELECT * FROM employees WHERE id = ?', [employeeId]);
+    if (!emp) {
+      return res.status(404).json({ error: 'Employee not found.' });
+    }
+
+    const dayScans = await queryAll(
+      'SELECT type, created_at FROM attendance WHERE employee_id = ? AND date = ? ORDER BY created_at DESC LIMIT 1',
+      [employeeId, date]
+    );
+    const lastScan = dayScans[0] || null;
+    if (!lastScan || lastScan.type !== 'IN') {
+      return res.status(400).json({ error: 'No open Check-In session found on this date.' });
+    }
+
+    // Parse HH:MM in IST (+05:30)
+    const outDate = new Date(`${date}T${time}:00+05:30`);
+    if (Number.isNaN(outDate.getTime())) {
+      return res.status(400).json({ error: 'Invalid Check-Out time.' });
+    }
+    if (outDate.getTime() <= new Date(lastScan.created_at).getTime()) {
+      return res.status(400).json({ error: 'Check-Out time must be after the Check-In time.' });
+    }
+
+    const settings = await getSettings();
+    const outIso = outDate.toISOString();
+    const newId = await insertAndGetId(
+      `INSERT INTO attendance
+       (employee_id, employee_name, mobile, type, photo_filename, photo_data, latitude, longitude, accuracy, distance_meters, status, note, date, created_at)
+       VALUES (?, ?, ?, 'OUT', 'manual_admin_out', '', ?, ?, 0, 0, 'PRESENT', ?, ?, ?)`,
+      [emp.id, emp.name, emp.mobile, settings.office_lat, settings.office_lng, note, date, outIso]
+    );
+
+    res.status(201).json({
+      message: `Manual Check-Out saved for ${emp.name} on ${date} at ${time}.`,
+      id: newId,
+    });
+  } catch (err) {
+    console.error('Manual checkout error:', err);
+    res.status(500).json({ error: 'Failed to save manual Check-Out.' });
   }
 });
 
