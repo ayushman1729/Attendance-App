@@ -1045,7 +1045,9 @@ app.put('/api/admin/password', requireAdmin, async (req, res) => {
       return res.status(401).json({ error: 'Current password is incorrect.' });
     }
     await execute('UPDATE admins SET password_hash = ? WHERE id = ?', [hashPassword(new_password), req.admin.id]);
-    res.json({ message: 'Password updated successfully.' });
+    // Log out all other devices immediately (keep current session or log out all)
+    await execute('DELETE FROM sessions WHERE admin_id = ? AND token != ?', [req.admin.id, req.admin.token]);
+    res.json({ message: 'Password updated! All other logged-in devices have been signed out.' });
   } catch (err) {
     console.error('Password update error:', err);
     res.status(500).json({ error: 'Failed to update password.' });

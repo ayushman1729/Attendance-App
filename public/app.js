@@ -260,6 +260,13 @@ async function lookupEmployee(rawMobile) {
     const res = await fetch(`/api/employees/lookup/${encodeURIComponent(digits)}${qs}`);
     const data = await res.json();
     if (!res.ok) {
+      // Clear saved session if PIN was changed or employee was deactivated/deleted
+      if (res.status === 401 || res.status === 403 || res.status === 404) {
+        try {
+          localStorage.removeItem('attendflow_emp_session');
+          sessionStorage.removeItem('attendflow_emp_session');
+        } catch (_) {}
+      }
       empError.textContent = data.error || 'Employee not found.';
       empError.classList.remove('hidden');
       return;
