@@ -998,6 +998,39 @@ app.post('/api/admin/cleanup', requireAdmin, async (req, res) => {
   }
 });
 
+// Forgot password reset (protected by ADMIN_RESET_KEY env var on Render, or default notice if unset)
+app.post('/api/admin/forgot-password', async (req, res) => {
+  try {
+    const username = String(req.body.username || '').trim();
+    const recoveryKey = String(req.body.recovery_key || '').trim();
+    const newPassword = String(req.body.new_password || '');
+    const envKey = process.env.ADMIN_RESET_KEY || '';
+
+    if (!envKey) {
+      return res.status(400).json({
+        error: 'Set ADMIN_RESET_KEY in Render Environment Variables to enable password reset (for security).',
+      });
+    }
+    if (!username || !recoveryKey || newPassword.length < 6) {
+      return res.status(400).json({ error: 'Username/mobile, recovery key, and new password (min 6 chars) are required.' });
+    }
+    if (recoveryKey !== envKey) {
+      return res.status(401).json({ error: 'Invalid recovery key.' });
+    }
+
+    const admin = await queryOne('SELECT * FROM admins WHERE username = ?', [username]);
+    if (!admin) {
+      return res.status(404).json({ error: 'Admin account not found.' });
+    }
+    await execute('UPDATE admins SET password_hash = ? WHERE id = ?', [hashPassword(newPassword), admin.id]);
+    await execute('DELETE FROM sessions WHERE admin_id = ?', [admin.id]);
+    res.json({ message: 'Admin password reset successfully! You can now log in.' });
+  } catch (err) {
+    console.error('Forgot password error:', err);
+    res.status(500).json({ error: 'Server error resetting password.' });
+  }
+});
+
 app.put('/api/admin/password', requireAdmin, async (req, res) => {
   try {
     const { current_password, new_password } = req.body;

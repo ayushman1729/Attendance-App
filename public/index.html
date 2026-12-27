@@ -188,8 +188,8 @@
           <p class="login-sub">Sign in to view attendance logs, photos, employees &amp; geofence settings.</p>
           <form id="adminLoginForm">
             <div class="field">
-              <label class="field-label" for="adminUsername">Username</label>
-              <input id="adminUsername" type="text" required placeholder="admin" autocomplete="username" />
+              <label class="field-label" for="adminUsername">Username or Mobile Number</label>
+              <input id="adminUsername" type="text" required placeholder="admin or 10-digit mobile" autocomplete="username" />
             </div>
             <div class="field">
               <label class="field-label" for="adminPassword">Password</label>
@@ -197,10 +197,47 @@
             </div>
             <button type="submit" class="btn btn-primary btn-lg">Sign In</button>
           </form>
+          <div style="text-align:right;margin-top:10px;">
+            <button id="openForgotPwdBtn" type="button" style="background:none;border:none;color:var(--primary);font-size:0.84rem;font-weight:600;cursor:pointer;text-decoration:underline;font-family:inherit;">
+              Forgot Password?
+            </button>
+          </div>
           <div id="loginError" class="emp-error hidden"></div>
           <div class="login-hint">
             Default demo login: <strong>admin</strong> / <strong>admin123</strong> (change it in Settings anytime).
           </div>
+        </div>
+      </div>
+
+      <!-- Forgot Password Modal -->
+      <div id="forgotPwdModal" class="modal-backdrop hidden">
+        <div class="modal">
+          <div class="modal-header">
+            <div class="modal-title">Reset Admin Password</div>
+            <button id="closeForgotPwdModal" class="modal-close" type="button">&times;</button>
+          </div>
+          <p style="font-size:0.83rem;color:var(--text-muted);margin-bottom:14px;">
+            Enter your admin username/mobile and your <strong>ADMIN_RESET_KEY</strong> (configured in Render Environment Variables).
+          </p>
+          <form id="forgotPwdForm">
+            <div class="field">
+              <label class="field-label" for="fpUsername">Username or Mobile</label>
+              <input id="fpUsername" type="text" required placeholder="admin" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="fpRecoveryKey">Recovery Key (ADMIN_RESET_KEY)</label>
+              <input id="fpRecoveryKey" type="password" required placeholder="Enter recovery key" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="fpNewPassword">New Password (min 6 chars)</label>
+              <input id="fpNewPassword" type="password" minlength="6" required placeholder="New strong password" />
+            </div>
+            <div id="fpError" class="emp-error hidden" style="margin-bottom:12px;"></div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;">
+              <button id="cancelForgotPwdBtn" class="btn btn-outline" type="button">Cancel</button>
+              <button type="submit" class="btn btn-primary">Reset Password</button>
+            </div>
+          </form>
         </div>
       </div>
 

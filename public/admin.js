@@ -734,4 +734,59 @@
   photoModal.addEventListener('click', (e) => {
     if (e.target === photoModal) photoModal.classList.add('hidden');
   });
+
+  // Forgot Password modal
+  const openForgotPwdBtn = document.getElementById('openForgotPwdBtn');
+  const forgotPwdModal = document.getElementById('forgotPwdModal');
+  const closeForgotPwdModal = document.getElementById('closeForgotPwdModal');
+  const cancelForgotPwdBtn = document.getElementById('cancelForgotPwdBtn');
+  const forgotPwdForm = document.getElementById('forgotPwdForm');
+  const fpUsername = document.getElementById('fpUsername');
+  const fpRecoveryKey = document.getElementById('fpRecoveryKey');
+  const fpNewPassword = document.getElementById('fpNewPassword');
+  const fpError = document.getElementById('fpError');
+
+  function hideForgotModal() {
+    if (forgotPwdModal) forgotPwdModal.classList.add('hidden');
+    if (fpError) fpError.classList.add('hidden');
+  }
+  if (openForgotPwdBtn) {
+    openForgotPwdBtn.addEventListener('click', () => {
+      fpUsername.value = adminUsername.value.trim() || 'admin';
+      fpRecoveryKey.value = '';
+      fpNewPassword.value = '';
+      fpError.classList.add('hidden');
+      forgotPwdModal.classList.remove('hidden');
+    });
+  }
+  if (closeForgotPwdModal) closeForgotPwdModal.addEventListener('click', hideForgotModal);
+  if (cancelForgotPwdBtn) cancelForgotPwdBtn.addEventListener('click', hideForgotModal);
+  if (forgotPwdForm) {
+    forgotPwdForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      fpError.classList.add('hidden');
+      try {
+        const res = await fetch('/api/admin/forgot-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: fpUsername.value.trim(),
+            recovery_key: fpRecoveryKey.value.trim(),
+            new_password: fpNewPassword.value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          fpError.textContent = data.error || 'Could not reset password.';
+          fpError.classList.remove('hidden');
+          return;
+        }
+        window.showToast(data.message, 'success');
+        hideForgotModal();
+      } catch (_) {
+        fpError.textContent = 'Network error.';
+        fpError.classList.remove('hidden');
+      }
+    });
+  }
 })();
