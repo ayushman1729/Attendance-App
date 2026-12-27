@@ -197,7 +197,7 @@ app.get('/api/employees/history/:mobile', async (req, res) => {
     }
 
     const emp = await queryOne(
-      'SELECT id, employee_code, name, mobile, department, pin, active FROM employees WHERE mobile = ?',
+      'SELECT id, employee_code, name, mobile, department, pin, active, shift_hours, week_off_day FROM employees WHERE mobile = ?',
       [mobile]
     );
 
@@ -218,6 +218,13 @@ app.get('/api/employees/history/:mobile', async (req, res) => {
       'SELECT id, type, date, created_at, distance_meters, note FROM attendance WHERE employee_id = ? ORDER BY created_at ASC',
       [emp.id]
     );
+    const extraLeaves = await queryAll(
+      'SELECT date FROM paid_leaves WHERE employee_id = ?',
+      [emp.id]
+    );
+    const extraLeaveSet = new Set(extraLeaves.map((l) => l.date));
+    const weekOffDay = emp.week_off_day === null || emp.week_off_day === undefined ? -1 : parseInt(emp.week_off_day, 10);
+    const shiftHours = Math.max(1, Number(emp.shift_hours) || 8);
 
     const byDate = {};
     for (const r of records) {
@@ -228,21 +235,65 @@ app.get('/api/employees/history/:mobile', async (req, res) => {
     }
 
     const todayStr = getTodayDateString();
-    const days = Object.entries(byDate)
-      .map(([date, scans]) => {
-        const paired = pairSessions(scans, date, todayStr);
+    // Build date set covering all attended dates + recent paid holidays/leaves up to today (last 31 days)
+    const dateSet = new Set(Object.keys(byDate));
+    for (let i = 0; i < 31; i++) {
+      const ds = addDaysIso(todayStr, -i);
+      const [yy, mm, dd] = ds.split('-').map(Number);
+      const dow = new Date(yy, mm - 1, dd).getDay();
+      if (dow === weekOffDay || extraLeaveSet.has(ds)) {
+        dateSet.add(ds);
+      }
+    }
+
+    const days = [...dateSet]
+      .sort((a, b) => (a < b ? 1 : -1))
+      .map((date) => {
+        const scans = byDate[date] || [];
+        const [yy, mm, dd] = date.split('-').map(Number);
+        const dow = new Date(yy, mm - 1, dd).getDay();
+        const isPaidHoliday = dow === weekOffDay || extraLeaveSet.has(date);
+
+        let holidayStatus = null;
+        if (isPaidHoliday) {
+          const prevDate = addDaysIso(date, -1);
+          const nextDate = addDaysIso(date, 1);
+          const prevAbsent = prevDate <= todayStr && !(byDate[prevDate] && byDate[prevDate].length > 0);
+          const nextAbsent = nextDate <= todayStr && !(byDate[nextDate] && byDate[nextDate].length > 0);
+          const isSandwiched = (prevAbsent && nextAbsent) || (prevAbsent && nextDate > todayStr);
+          if (isSandwiched) holidayStatus = 'SANDWICH';
+          else if (scans.length > 0) holidayStatus = 'HOLIDAY_WORKED';
+          else holidayStatus = 'PAID_LEAVE';
+        }
+
+        if (scans.length > 0) {
+          const paired = pairSessions(scans, date, todayStr);
+          return {
+            date,
+            check_in: paired.first_in,
+            check_out: paired.last_out,
+            duration_minutes: paired.total_minutes,
+            has_missed_out: paired.has_missed_out,
+            holiday_status: holidayStatus,
+            shift_hours: shiftHours,
+            session_count: paired.session_count,
+            sessions: paired.sessions,
+            scan_count: scans.length,
+          };
+        }
         return {
           date,
-          check_in: paired.first_in,
-          check_out: paired.last_out,
-          duration_minutes: paired.total_minutes,
-          has_missed_out: paired.has_missed_out,
-          session_count: paired.session_count,
-          sessions: paired.sessions,
-          scan_count: scans.length,
+          check_in: null,
+          check_out: null,
+          duration_minutes: holidayStatus === 'PAID_LEAVE' ? shiftHours * 60 : 0,
+          has_missed_out: false,
+          holiday_status: holidayStatus,
+          shift_hours: shiftHours,
+          session_count: 0,
+          sessions: [],
+          scan_count: 0,
         };
-      })
-      .sort((a, b) => (a.date < b.date ? 1 : -1));
+      });
 
     res.json({
       employee: {
@@ -252,7 +303,7 @@ app.get('/api/employees/history/:mobile', async (req, res) => {
         department: emp.department,
       },
       retention_days: settings.retention_days,
-      total_days_present: days.length,
+      total_days_present: Object.keys(byDate).length,
       days,
     });
   } catch (err) {
@@ -957,7 +1008,7 @@ app.get('/api/employees/advances/:mobile', async (req, res) => {
       return res.status(400).json({ error: 'Valid 10-digit mobile number is required.' });
     }
     const emp = await queryOne(
-      'SELECT id, employee_code, name, mobile, department, pin, active FROM employees WHERE mobile = ?',
+      'SELECT id, employee_code, name, mobile, department, pin, active, shift_hours, week_off_day FROM employees WHERE mobile = ?',
       [mobile]
     );
     if (!emp) return res.status(404).json({ error: 'Employee not found.' });
