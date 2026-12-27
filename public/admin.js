@@ -615,7 +615,11 @@
   if (exportReportCsvBtn) {
     exportReportCsvBtn.addEventListener('click', () => {
       if (!lastReportData) return;
-      const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const esc = (v) => {
+        let s = String(v ?? '').replace(/—/g, '-');
+        if (s !== '-' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+        return `"${s.replace(/"/g, '""')}"`;
+      };
       const lines = ['Date,Day,Status,Check-In,Check-Out,Working Time'];
       for (const d of lastReportData.days) {
         lines.push([d.date, d.day_name, d.status, esc(fmtTime(d.check_in)), esc(fmtTime(d.check_out)), esc(fmtDuration(d.duration_minutes))].join(','));
@@ -624,7 +628,7 @@
       lines.push(`Employee,${esc(lastReportData.employee.name)},Month,${lastReportData.month}`);
       lines.push(`Present Days,${lastReportData.summary.present_days},Absent Days,${lastReportData.summary.absent_days},Total Hours,${esc(fmtDuration(lastReportData.summary.total_minutes))}`);
 
-      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;

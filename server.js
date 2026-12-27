@@ -732,7 +732,7 @@ app.get('/api/admin/attendance/export', requireAdmin, async (req, res) => {
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="attendance_${getTodayDateString()}.csv"`);
-    res.send(lines.join('\n'));
+    res.send('\uFEFF' + lines.join('\r\n'));
   } catch (err) {
     console.error('Export CSV error:', err);
     res.status(500).json({ error: 'Failed to export CSV.' });
