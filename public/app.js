@@ -204,16 +204,23 @@ async function loadMyHistory(mobile) {
                 )
                 .join('')
             : `<span style="color:var(--warning);font-weight:600;">${formatTimeShort(d.check_out)}</span>`;
-          const totalSub =
-            sessions.length > 1
-              ? `<div style="font-size:0.7rem;color:var(--primary);font-weight:600;white-space:nowrap;">${sessions.length} sessions</div>`
-              : '';
+          const totalCol = sessions.length
+            ? sessions
+                .map(
+                  (s) =>
+                    `<div style="white-space:nowrap;line-height:1.6;color:var(--text-muted);font-weight:600;font-size:0.8rem;">${
+                      s.check_out ? formatDuration(s.duration_minutes) : '<span style="color:var(--success);font-size:0.74rem;">Active</span>'
+                    }</div>`
+                )
+                .join('') +
+              `<div style="margin-top:4px;padding-top:4px;border-top:1px solid var(--border);font-weight:700;color:var(--primary);white-space:nowrap;">${formatDuration(d.duration_minutes)} total</div>`
+            : `<span style="font-weight:700;">${formatDuration(d.duration_minutes)}</span>`;
           return `
             <tr>
               <td style="font-weight:600;vertical-align:top;white-space:nowrap;">${dateLabel}</td>
               <td style="vertical-align:top;">${inCol}</td>
               <td style="vertical-align:top;">${outCol}</td>
-              <td style="font-weight:700;vertical-align:top;">${formatDuration(d.duration_minutes)}${totalSub}</td>
+              <td style="vertical-align:top;">${totalCol}</td>
             </tr>
           `;
         })
@@ -293,9 +300,12 @@ async function lookupEmployee(rawMobile) {
       pinWrapper.classList.add('hidden');
     }
     empPreview.classList.remove('hidden');
-    // Save session so page refresh keeps employee logged in
+    // Save session in localStorage (24h expiry) so refresh/tab reopen keeps employee logged in
     try {
-      sessionStorage.setItem('attendflow_emp_session', JSON.stringify({ mobile: data.employee.mobile, pin: pinVal }));
+      localStorage.setItem(
+        'attendflow_emp_session',
+        JSON.stringify({ mobile: data.employee.mobile, pin: pinVal, saved_at: Date.now() })
+      );
     } catch (_) {}
     loadMyHistory(data.employee.mobile);
   } catch (err) {
@@ -327,6 +337,7 @@ if (empLogoutBtn) {
   empLogoutBtn.addEventListener('click', () => {
     state.employee = null;
     try {
+      localStorage.removeItem('attendflow_emp_session');
       sessionStorage.removeItem('attendflow_emp_session');
     } catch (_) {}
     mobileInput.value = '';
@@ -697,11 +708,13 @@ document.querySelectorAll('[data-toggle-pwd]').forEach((btn) => {
   });
 });
 
-// Initialize on load (and restore employee login after page refresh)
+// Initialize on load (and restore employee login across refreshes for 24h)
 loadPublicConfig().then(() => {
   try {
-    const saved = JSON.parse(sessionStorage.getItem('attendflow_emp_session') || 'null');
-    if (saved && saved.mobile) {
+    const raw = localStorage.getItem('attendflow_emp_session') || sessionStorage.getItem('attendflow_emp_session');
+    const saved = JSON.parse(raw || 'null');
+    const maxAgeMs = 24 * 60 * 60 * 1000;
+    if (saved && saved.mobile && (!saved.saved_at || Date.now() - saved.saved_at < maxAgeMs)) {
       mobileInput.value = saved.mobile;
       if (pinInput && saved.pin) pinInput.value = saved.pin;
       lookupEmployee(saved.mobile);

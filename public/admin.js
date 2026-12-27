@@ -457,10 +457,17 @@
                 )
                 .join('')
             : `<span style="color:var(--warning);font-weight:600;">${fmtTime(d.check_out)}</span>`;
-          const totalSub =
-            sessions.length > 1
-              ? `<div style="font-size:0.7rem;color:var(--primary);font-weight:600;white-space:nowrap;">${sessions.length} sessions</div>`
-              : '';
+          const totalCol = sessions.length
+            ? sessions
+                .map(
+                  (s) =>
+                    `<div style="white-space:nowrap;line-height:1.6;color:var(--text-muted);font-weight:600;font-size:0.8rem;">${
+                      s.check_out ? fmtDuration(s.duration_minutes) : '<span style="color:var(--success);font-size:0.74rem;">Active</span>'
+                    }</div>`
+                )
+                .join('') +
+              `<div style="margin-top:4px;padding-top:4px;border-top:1px solid var(--border);font-weight:700;color:var(--primary);white-space:nowrap;">${fmtDuration(d.duration_minutes)} total</div>`
+            : `<span style="font-weight:700;">${fmtDuration(d.duration_minutes)}</span>`;
           return `
             <tr>
               <td style="font-weight:600;vertical-align:top;white-space:nowrap;">${d.date}</td>
@@ -468,7 +475,7 @@
               <td style="vertical-align:top;">${badge}</td>
               <td style="vertical-align:top;">${inCol}</td>
               <td style="vertical-align:top;">${outCol}</td>
-              <td style="font-weight:700;vertical-align:top;">${fmtDuration(d.duration_minutes)}${totalSub}</td>
+              <td style="vertical-align:top;">${totalCol}</td>
             </tr>
           `;
         })
