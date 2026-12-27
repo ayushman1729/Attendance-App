@@ -831,4 +831,30 @@ th {
   .hero-meta {
     align-items: flex-start;
   }
+  .nav-switch {
+    width: 100%;
+  }
+  .nav-btn {
+    flex: 1;
+    padding: 10px 12px;
+    font-size: 0.85rem;
+    min-height: 42px;
+  }
+  .step-header {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .step-hint {
+    margin-left: 36px;
+    width: 100%;
+  }
+  .type-btn {
+    padding: 12px 8px;
+    font-size: 0.84rem;
+    white-space: nowrap;
+  }
+  #getLocationBtn {
+    min-height: 38px;
+    padding: 8px 14px;
+  }
 }

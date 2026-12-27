@@ -298,14 +298,6 @@ if (empLogoutBtn) {
 
 lookupBtn.addEventListener('click', () => lookupEmployee(mobileInput.value));
 
-document.querySelectorAll('.demo-chips .chip').forEach((chip) => {
-  chip.addEventListener('click', () => {
-    mobileInput.value = chip.dataset.mobile;
-    if (pinInput) pinInput.value = '1234';
-    lookupEmployee(chip.dataset.mobile);
-  });
-});
-
 // Location / Geofencing
 function evaluateLocation(lat, lng, accuracy) {
   if (!state.config) return;
@@ -449,11 +441,11 @@ async function startBlinkLoop() {
         const right = categories.find((c) => c.categoryName === 'eyeBlinkRight')?.score || 0;
         const avgBlink = (left + right) / 2;
 
-        if (avgBlink > 0.45) {
+        if (avgBlink > 0.38) {
           eyesWereClosed = true;
           blinkBadge.textContent = 'Blink detected! Hold...';
           blinkBadge.style.background = 'rgba(5,150,105,0.9)';
-        } else if (eyesWereClosed && avgBlink < 0.25) {
+        } else if (eyesWereClosed && avgBlink < 0.22) {
           eyesWereClosed = false;
           blinkBadge.textContent = 'Photo captured!';
           window.showToast('Eye blink detected — selfie captured!', 'success');
