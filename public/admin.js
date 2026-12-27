@@ -987,17 +987,21 @@
         if (d.status === 'PRESENT') badge = '<span class="pill pill-success">Present</span>';
         if (d.status === 'PAID_LEAVE') badge = '<span class="pill pill-primary">Paid Leave</span>';
         if (d.status === 'PAID_LEAVE_UPCOMING') badge = '<span class="pill pill-primary" style="opacity:0.7;">Paid Off (Plan)</span>';
-        if (d.status === 'HOLIDAY_WORKED') badge = '<span class="pill pill-success">Holiday 2×</span>';
+        if (d.status === 'HOLIDAY_WORKED') badge = '<span class="pill pill-success">Holiday + Work</span>';
         if (d.status === 'SANDWICH') badge = '<span class="pill pill-warning">Sandwich (₹0)</span>';
-        if (d.status === 'SANDWICH_WORKED') badge = '<span class="pill pill-warning">Sandwich (1×)</span>';
+        if (d.status === 'SANDWICH_WORKED') badge = '<span class="pill pill-warning">Sandwich (Work Only)</span>';
         if (d.status === 'ABSENT_UPCOMING') badge = '<span class="pill" style="background:var(--bg);color:var(--text-muted);">Upcoming</span>';
 
         let hrsHtml = '—';
-        if (d.worked_minutes > 0 || d.has_missed_out) {
+        if (d.status === 'HOLIDAY_WORKED') {
+          hrsHtml = `<strong>${row.shift_hours}h</strong> leave + <strong>${fmtDuration(d.worked_minutes)}</strong> work`;
+        } else if (d.worked_minutes > 0 || d.has_missed_out) {
           hrsHtml = `<strong>${fmtDuration(d.worked_minutes)}</strong>`;
           if (d.has_missed_out) hrsHtml += ' <span style="color:var(--danger);font-size:0.72rem;">(Missed)</span>';
           else if (d.ot_minutes > 0) hrsHtml += ` <span style="color:var(--success);font-size:0.72rem;font-weight:700;">(+${fmtDuration(d.ot_minutes)} OT)</span>`;
           else if (d.ot_minutes < 0) hrsHtml += ` <span style="color:var(--warning);font-size:0.72rem;">(${fmtDuration(d.ot_minutes)})</span>`;
+        } else if (d.status === 'PAID_LEAVE') {
+          hrsHtml = `<span style="color:var(--primary);font-size:0.76rem;font-weight:600;">${row.shift_hours}h Paid Leave</span>`;
         }
         return `
           <tr>
