@@ -460,7 +460,7 @@
     if (mins === null || mins === undefined) return '—';
     const h = Math.floor(mins / 60);
     const m = mins % 60;
-    return h > 0 ? `${h}h ${m}m` : `${m}m`;
+    return h > 0 ? `${h} hr ${m} min` : `${m} min`;
   }
 
   function populateReportEmployees() {
@@ -1014,14 +1014,14 @@
 
         let hrsHtml = '—';
         if (d.status === 'HOLIDAY_WORKED') {
-          hrsHtml = `<strong>${row.shift_hours}h</strong> leave + <strong>${fmtDuration(d.worked_minutes)}</strong> work`;
+          hrsHtml = `<strong>${row.shift_hours} hr</strong> leave + <strong>${fmtDuration(d.worked_minutes)}</strong> work`;
         } else if (d.worked_minutes > 0 || d.has_missed_out) {
           hrsHtml = `<strong>${fmtDuration(d.worked_minutes)}</strong>`;
           if (d.has_missed_out) hrsHtml += ' <span style="color:var(--danger);font-size:0.72rem;">(Missed)</span>';
           else if (d.ot_minutes > 0) hrsHtml += ` <span style="color:var(--success);font-size:0.72rem;font-weight:700;">(+${fmtDuration(d.ot_minutes)} OT)</span>`;
           else if (d.ot_minutes < 0) hrsHtml += ` <span style="color:var(--warning);font-size:0.72rem;">(${fmtDuration(d.ot_minutes)})</span>`;
         } else if (d.status === 'PAID_LEAVE') {
-          hrsHtml = `<span style="color:var(--primary);font-size:0.76rem;font-weight:600;">${row.shift_hours}h Paid Leave</span>`;
+          hrsHtml = `<span style="color:var(--primary);font-size:0.76rem;font-weight:600;">${row.shift_hours} hr Paid Leave</span>`;
         }
         return `
           <tr>

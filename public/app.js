@@ -212,7 +212,7 @@ function formatDuration(mins) {
   if (mins === null || mins === undefined) return '—';
   const h = Math.floor(mins / 60);
   const m = mins % 60;
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  return h > 0 ? `${h} hr ${m} min` : `${m} min`;
 }
 
 async function loadMyHistory(mobile) {
@@ -277,7 +277,7 @@ async function loadMyHistory(mobile) {
               <tr>
                 <td style="font-weight:600;vertical-align:top;white-space:nowrap;">${dateLabel}</td>
                 <td colspan="2" style="vertical-align:top;"><span class="pill pill-primary" style="font-size:0.74rem;">Paid Leave</span></td>
-                <td style="font-weight:700;color:var(--primary);vertical-align:top;white-space:nowrap;">${d.shift_hours || 8}h (Paid Leave)</td>
+                <td style="font-weight:700;color:var(--primary);vertical-align:top;white-space:nowrap;">${d.shift_hours || 8} hr (Paid Leave)</td>
               </tr>
             `;
           }
@@ -286,7 +286,7 @@ async function loadMyHistory(mobile) {
               <tr>
                 <td style="font-weight:600;vertical-align:top;white-space:nowrap;">${dateLabel}</td>
                 <td colspan="2" style="vertical-align:top;"><span class="pill pill-warning" style="font-size:0.74rem;">Sandwich Leave</span></td>
-                <td style="font-weight:700;color:var(--danger);vertical-align:top;white-space:nowrap;">0h (Cancelled)</td>
+                <td style="font-weight:700;color:var(--danger);vertical-align:top;white-space:nowrap;">0 hr (Cancelled)</td>
               </tr>
             `;
           }
@@ -306,11 +306,11 @@ async function loadMyHistory(mobile) {
                 .join('') +
               `<div style="margin-top:4px;padding-top:4px;border-top:1px solid var(--border);font-weight:700;color:var(--primary);white-space:nowrap;">${
                 d.holiday_status === 'HOLIDAY_WORKED'
-                  ? `${d.shift_hours || 8}h Paid Leave + ${formatDuration(d.duration_minutes)}`
+                  ? `${d.shift_hours || 8} hr Paid Leave + ${formatDuration(d.duration_minutes)}`
                   : `${formatDuration(d.duration_minutes)} total`
               }</div>`
             : d.holiday_status === 'HOLIDAY_WORKED'
-              ? `<span style="font-weight:700;color:var(--success);font-size:0.8rem;white-space:nowrap;">${d.shift_hours || 8}h Paid Leave + ${formatDuration(d.duration_minutes)}</span>`
+              ? `<span style="font-weight:700;color:var(--success);font-size:0.8rem;white-space:nowrap;">${d.shift_hours || 8} hr Paid Leave + ${formatDuration(d.duration_minutes)}</span>`
               : hasOpen && isPast
                 ? `<span style="color:var(--danger);font-weight:700;font-size:0.82rem;white-space:nowrap;">${formatDuration(d.duration_minutes)} (Missed)</span>`
                 : `<span style="font-weight:700;white-space:nowrap;">${formatDuration(d.duration_minutes)}</span>`;
