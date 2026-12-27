@@ -283,6 +283,34 @@ textarea:focus {
   margin-bottom: 14px;
 }
 
+.pwd-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.pwd-wrap input {
+  padding-right: 42px;
+}
+
+.pwd-toggle {
+  position: absolute;
+  right: 6px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 6px 8px;
+  font-size: 1rem;
+  color: var(--text-muted);
+  border-radius: 6px;
+  line-height: 1;
+}
+
+.pwd-toggle:hover {
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

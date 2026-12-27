@@ -59,14 +59,17 @@
           </div>
           <div id="pinWrapper" class="field" style="margin-bottom:0;">
             <label class="field-label" for="pinInput">PIN / Password</label>
-            <input
-              id="pinInput"
-              type="password"
-              maxlength="16"
-              inputmode="text"
-              placeholder="Enter PIN (demo: 1234)"
-              autocomplete="off"
-            />
+            <div class="pwd-wrap">
+              <input
+                id="pinInput"
+                type="password"
+                maxlength="16"
+                inputmode="text"
+                placeholder="Enter PIN (demo: 1234)"
+                autocomplete="off"
+              />
+              <button type="button" class="pwd-toggle" data-toggle-pwd="pinInput" aria-label="Show or hide PIN" title="Show/Hide">&#128065;</button>
+            </div>
           </div>
         </div>
         <button id="lookupBtn" class="btn btn-primary" style="width:100%;" type="button">
@@ -193,7 +196,10 @@
             </div>
             <div class="field">
               <label class="field-label" for="adminPassword">Password</label>
-              <input id="adminPassword" type="password" required placeholder="Enter password" autocomplete="current-password" />
+              <div class="pwd-wrap">
+                <input id="adminPassword" type="password" required placeholder="Enter password" autocomplete="current-password" />
+                <button type="button" class="pwd-toggle" data-toggle-pwd="adminPassword" aria-label="Show or hide password" title="Show/Hide">&#128065;</button>
+              </div>
             </div>
             <button type="submit" class="btn btn-primary btn-lg">Sign In</button>
           </form>

@@ -686,6 +686,17 @@ submitAttendanceBtn.addEventListener('click', async () => {
   }
 });
 
+// Show/Hide PIN & Password eye toggle
+document.querySelectorAll('[data-toggle-pwd]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const input = document.getElementById(btn.dataset.togglePwd);
+    if (!input) return;
+    const isHidden = input.type === 'password';
+    input.type = isHidden ? 'text' : 'password';
+    btn.style.opacity = isHidden ? '1' : '0.65';
+  });
+});
+
 // Initialize on load (and restore employee login after page refresh)
 loadPublicConfig().then(() => {
   try {
