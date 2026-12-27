@@ -299,8 +299,10 @@ textarea:focus {
   background: transparent;
   border: none;
   cursor: pointer;
-  padding: 6px 8px;
-  font-size: 1rem;
+  padding: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: var(--text-muted);
   border-radius: 6px;
   line-height: 1;

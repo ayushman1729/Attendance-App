@@ -697,14 +697,19 @@ submitAttendanceBtn.addEventListener('click', async () => {
   }
 });
 
-// Show/Hide PIN & Password eye toggle
+// Show/Hide PIN & Password clean SVG eye toggle
 document.querySelectorAll('[data-toggle-pwd]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const input = document.getElementById(btn.dataset.togglePwd);
     if (!input) return;
     const isHidden = input.type === 'password';
     input.type = isHidden ? 'text' : 'password';
-    btn.style.opacity = isHidden ? '1' : '0.65';
+    const eye = btn.querySelector('.icon-eye');
+    const eyeOff = btn.querySelector('.icon-eye-off');
+    if (eye && eyeOff) {
+      eye.classList.toggle('hidden', isHidden);
+      eyeOff.classList.toggle('hidden', !isHidden);
+    }
   });
 });
 
