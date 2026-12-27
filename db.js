@@ -135,9 +135,22 @@ async function initDb() {
         value TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS advances (
+        id SERIAL PRIMARY KEY,
+        employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+        employee_name TEXT NOT NULL,
+        mobile TEXT NOT NULL,
+        amount DOUBLE PRECISION NOT NULL,
+        type TEXT NOT NULL CHECK(type IN ('GIVEN', 'PAID')),
+        note TEXT DEFAULT '',
+        date TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
       CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance(date);
       CREATE INDEX IF NOT EXISTS idx_attendance_created ON attendance(created_at);
       CREATE INDEX IF NOT EXISTS idx_attendance_employee ON attendance(employee_id);
+      CREATE INDEX IF NOT EXISTS idx_advances_employee ON advances(employee_id);
     `);
   } else {
     sqliteDb.exec(`
@@ -191,9 +204,23 @@ async function initDb() {
         value TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS advances (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        employee_id INTEGER NOT NULL,
+        employee_name TEXT NOT NULL,
+        mobile TEXT NOT NULL,
+        amount REAL NOT NULL,
+        type TEXT NOT NULL CHECK(type IN ('GIVEN', 'PAID')),
+        note TEXT DEFAULT '',
+        date TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
+      );
+
       CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance(date);
       CREATE INDEX IF NOT EXISTS idx_attendance_created ON attendance(created_at);
       CREATE INDEX IF NOT EXISTS idx_attendance_employee ON attendance(employee_id);
+      CREATE INDEX IF NOT EXISTS idx_advances_employee ON advances(employee_id);
     `);
 
     // Add photo_data column to existing local SQLite DB if missing

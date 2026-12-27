@@ -85,6 +85,62 @@ const myHistoryCard = document.getElementById('myHistoryCard');
 const myHistoryMeta = document.getElementById('myHistoryMeta');
 const myHistorySummary = document.getElementById('myHistorySummary');
 const myHistoryBody = document.getElementById('myHistoryBody');
+const toggleMyAdvanceBtn = document.getElementById('toggleMyAdvanceBtn');
+const empDueBadge = document.getElementById('empDueBadge');
+const myAdvancePanel = document.getElementById('myAdvancePanel');
+const myAdvSummary = document.getElementById('myAdvSummary');
+const myAdvanceBody = document.getElementById('myAdvanceBody');
+
+if (toggleMyAdvanceBtn && myAdvancePanel) {
+  toggleMyAdvanceBtn.addEventListener('click', () => {
+    myAdvancePanel.classList.toggle('hidden');
+  });
+}
+
+function formatINR(val) {
+  const n = Number(val) || 0;
+  return '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+}
+
+async function loadMyAdvances(mobile) {
+  if (!mobile || !empDueBadge) return;
+  try {
+    const pinVal = pinInput ? pinInput.value.trim() : '';
+    const qs = pinVal ? `?pin=${encodeURIComponent(pinVal)}` : '';
+    const res = await fetch(`/api/employees/advances/${encodeURIComponent(mobile)}${qs}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    const due = Number(data.balance_due) || 0;
+    empDueBadge.textContent = formatINR(due);
+    empDueBadge.style.color = due > 0 ? 'var(--danger)' : 'var(--success)';
+    if (myAdvSummary) {
+      myAdvSummary.textContent = `Taken: ${formatINR(data.total_given)} • Paid: ${formatINR(data.total_paid)} • Due: ${formatINR(due)}`;
+    }
+    if (myAdvanceBody) {
+      const entries = data.entries || [];
+      if (entries.length === 0) {
+        myAdvanceBody.innerHTML = '<tr><td colspan="4" class="empty-state" style="padding:12px;">No advance entries yet.</td></tr>';
+      } else {
+        myAdvanceBody.innerHTML = entries
+          .map((e) => {
+            const badge =
+              e.type === 'GIVEN'
+                ? '<span class="pill pill-danger" style="font-size:0.68rem;">Taken</span>'
+                : '<span class="pill pill-success" style="font-size:0.68rem;">Paid</span>';
+            return `
+              <tr>
+                <td style="white-space:nowrap;">${e.date}</td>
+                <td>${badge}</td>
+                <td style="font-weight:700;">${formatINR(e.amount)}</td>
+                <td style="color:var(--text-muted);">${(e.note || '—').replace(/</g, '&lt;')}</td>
+              </tr>
+            `;
+          })
+          .join('');
+      }
+    }
+  } catch (_) {}
+}
 
 // Navigation switch
 navEmployee.addEventListener('click', () => {
@@ -332,6 +388,7 @@ async function lookupEmployee(rawMobile) {
       sessionStorage.removeItem('attendflow_emp_session');
     } catch (_) {}
     loadMyHistory(data.employee.mobile);
+    loadMyAdvances(data.employee.mobile);
   } catch (err) {
     empError.textContent = 'Network error while checking mobile number.';
     empError.classList.remove('hidden');
@@ -370,6 +427,8 @@ if (empLogoutBtn) {
     empPreview.classList.add('hidden');
     empError.classList.add('hidden');
     if (myHistoryCard) myHistoryCard.classList.add('hidden');
+    if (myAdvancePanel) myAdvancePanel.classList.add('hidden');
+    if (empDueBadge) empDueBadge.textContent = '₹0';
     typeInBtn.disabled = false;
     typeOutBtn.disabled = false;
     submitAttendanceBtn.disabled = false;

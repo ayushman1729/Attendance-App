@@ -948,6 +948,163 @@ app.post('/api/admin/attendance/manual-checkout', requireAdmin, async (req, res)
   }
 });
 
+// ================= EMPLOYEE ADVANCES / DUES (SELF-SERVICE) =================
+
+app.get('/api/employees/advances/:mobile', async (req, res) => {
+  try {
+    const mobile = normalizeMobile(req.params.mobile);
+    if (mobile.length < 10) {
+      return res.status(400).json({ error: 'Valid 10-digit mobile number is required.' });
+    }
+    const emp = await queryOne(
+      'SELECT id, employee_code, name, mobile, department, pin, active FROM employees WHERE mobile = ?',
+      [mobile]
+    );
+    if (!emp) return res.status(404).json({ error: 'Employee not found.' });
+    if (!emp.active) return res.status(403).json({ error: 'Employee account is inactive.' });
+
+    const settings = await getSettings();
+    const pin = String(req.query.pin || '').trim();
+    if (settings.require_pin && emp.pin && emp.pin !== pin) {
+      return res.status(401).json({ error: 'Valid Employee PIN required to view advances.' });
+    }
+
+    const entries = await queryAll(
+      'SELECT id, amount, type, note, date, created_at FROM advances WHERE employee_id = ? ORDER BY date DESC, created_at DESC',
+      [emp.id]
+    );
+
+    let totalGiven = 0;
+    let totalPaid = 0;
+    for (const e of entries) {
+      const amt = Number(e.amount) || 0;
+      if (e.type === 'GIVEN') totalGiven += amt;
+      else if (e.type === 'PAID') totalPaid += amt;
+    }
+
+    res.json({
+      employee: { id: emp.id, employee_code: emp.employee_code, name: emp.name, mobile: emp.mobile },
+      total_given: Math.round(totalGiven * 100) / 100,
+      total_paid: Math.round(totalPaid * 100) / 100,
+      balance_due: Math.round((totalGiven - totalPaid) * 100) / 100,
+      entries,
+    });
+  } catch (err) {
+    console.error('Employee advances error:', err);
+    res.status(500).json({ error: 'Failed to load advance details.' });
+  }
+});
+
+// ================= ADMIN ADVANCES / DUES =================
+
+app.get('/api/admin/advances', requireAdmin, async (req, res) => {
+  try {
+    const employeeId = req.query.employee_id ? parseInt(req.query.employee_id, 10) : null;
+    const employees = await queryAll(
+      'SELECT id, employee_code, name, mobile, department, active FROM employees ORDER BY name ASC'
+    );
+    const allEntries = employeeId
+      ? await queryAll(
+          'SELECT id, employee_id, employee_name, mobile, amount, type, note, date, created_at FROM advances WHERE employee_id = ? ORDER BY date DESC, created_at DESC',
+          [employeeId]
+        )
+      : await queryAll(
+          'SELECT id, employee_id, employee_name, mobile, amount, type, note, date, created_at FROM advances ORDER BY date DESC, created_at DESC LIMIT 500'
+        );
+
+    // Per-employee totals from full advances table
+    const totalsRows = await queryAll(
+      'SELECT employee_id, type, SUM(amount) AS total FROM advances GROUP BY employee_id, type'
+    );
+    const totalsMap = {};
+    for (const r of totalsRows) {
+      if (!totalsMap[r.employee_id]) totalsMap[r.employee_id] = { given: 0, paid: 0 };
+      if (r.type === 'GIVEN') totalsMap[r.employee_id].given = Number(r.total) || 0;
+      if (r.type === 'PAID') totalsMap[r.employee_id].paid = Number(r.total) || 0;
+    }
+
+    let grandDue = 0;
+    const summary = employees.map((e) => {
+      const t = totalsMap[e.id] || { given: 0, paid: 0 };
+      const due = Math.round((t.given - t.paid) * 100) / 100;
+      grandDue += due;
+      return {
+        employee_id: e.id,
+        employee_code: e.employee_code,
+        name: e.name,
+        mobile: e.mobile,
+        department: e.department,
+        active: e.active,
+        total_given: Math.round(t.given * 100) / 100,
+        total_paid: Math.round(t.paid * 100) / 100,
+        balance_due: due,
+      };
+    });
+
+    res.json({
+      total_due: Math.round(grandDue * 100) / 100,
+      summary,
+      entries: allEntries,
+    });
+  } catch (err) {
+    console.error('Admin advances get error:', err);
+    res.status(500).json({ error: 'Failed to load advances.' });
+  }
+});
+
+app.post('/api/admin/advances', requireAdmin, async (req, res) => {
+  try {
+    const employeeId = parseInt(req.body.employee_id, 10);
+    const amount = Number(req.body.amount);
+    const type = req.body.type === 'PAID' ? 'PAID' : 'GIVEN';
+    const note = String(req.body.note || '').trim().slice(0, 200);
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.date || '')) ? String(req.body.date) : getTodayDateString();
+
+    if (!employeeId) return res.status(400).json({ error: 'Please select an employee.' });
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ error: 'Please enter a valid positive amount.' });
+    }
+
+    const emp = await queryOne('SELECT id, name, mobile FROM employees WHERE id = ?', [employeeId]);
+    if (!emp) return res.status(404).json({ error: 'Employee not found.' });
+
+    const now = new Date().toISOString();
+    const roundedAmt = Math.round(amount * 100) / 100;
+    const newId = await insertAndGetId(
+      'INSERT INTO advances (employee_id, employee_name, mobile, amount, type, note, date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [emp.id, emp.name, emp.mobile, roundedAmt, type, note, date, now]
+    );
+
+    res.status(201).json({
+      message: `${type === 'GIVEN' ? 'Advance' : 'Payment'} of ₹${roundedAmt} saved for ${emp.name}.`,
+      entry: { id: newId, employee_id: emp.id, employee_name: emp.name, mobile: emp.mobile, amount: roundedAmt, type, note, date, created_at: now },
+    });
+  } catch (err) {
+    console.error('Add advance error:', err);
+    res.status(500).json({ error: 'Failed to save advance entry.' });
+  }
+});
+
+app.delete('/api/admin/advances/:id', requireAdmin, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const adminPassword = String(req.headers['x-admin-password'] || (req.body && req.body.admin_password) || '');
+    if (!adminPassword) {
+      return res.status(401).json({ error: 'Admin password is required to delete an advance entry.' });
+    }
+    const admin = await queryOne('SELECT password_hash FROM admins WHERE id = ?', [req.admin.id]);
+    if (!admin || !verifyPassword(adminPassword, admin.password_hash)) {
+      return res.status(401).json({ error: 'Wrong admin password.' });
+    }
+    const info = await execute('DELETE FROM advances WHERE id = ?', [id]);
+    if (!info.changes) return res.status(404).json({ error: 'Advance entry not found.' });
+    res.json({ message: 'Advance entry deleted.' });
+  } catch (err) {
+    console.error('Delete advance error:', err);
+    res.status(500).json({ error: 'Failed to delete advance entry.' });
+  }
+});
+
 // ================= ADMIN EMPLOYEES CRUD =================
 
 app.get('/api/admin/employees', requireAdmin, async (req, res) => {

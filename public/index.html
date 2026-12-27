@@ -85,8 +85,33 @@
             <div id="empName" class="emp-info-name">Employee Name</div>
             <div id="empMeta" class="emp-info-sub">EMP001 • Department</div>
             <div id="empTodayStatus" class="emp-info-sub" style="margin-top:3px;font-weight:600;"></div>
+            <button id="toggleMyAdvanceBtn" type="button" class="btn btn-outline btn-sm" style="margin-top:8px;padding:4px 10px;font-size:0.76rem;background:#fff;">
+              Advance Due: <span id="empDueBadge" style="font-weight:700;margin-left:3px;">₹0</span>
+            </button>
           </div>
           <button id="empLogoutBtn" class="btn btn-outline btn-sm" type="button">Switch</button>
+        </div>
+
+        <div id="myAdvancePanel" class="hidden" style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-subtle);">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+            <strong style="font-size:0.86rem;">My Advance / Due Ledger</strong>
+            <span id="myAdvSummary" style="font-size:0.78rem;color:var(--text-muted);">Taken: ₹0 • Paid: ₹0</span>
+          </div>
+          <div class="table-wrap">
+            <table style="font-size:0.8rem;">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Type</th>
+                  <th>Amount</th>
+                  <th>Note</th>
+                </tr>
+              </thead>
+              <tbody id="myAdvanceBody">
+                <tr><td colspan="4" class="empty-state" style="padding:12px;">No advance entries.</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
 
         <div id="empError" class="emp-error hidden"></div>
@@ -304,6 +329,7 @@
           <button type="button" class="tab-btn active" data-tab="logs">Attendance Logs</button>
           <button type="button" class="tab-btn" data-tab="report">Monthly Report</button>
           <button type="button" class="tab-btn" data-tab="employees">Employees</button>
+          <button type="button" class="tab-btn" data-tab="advances">Advances / Dues</button>
           <button type="button" class="tab-btn" data-tab="settings">Settings &amp; Retention</button>
         </div>
 
@@ -445,6 +471,57 @@
           </div>
         </div>
 
+        <!-- Tab: Advances / Dues -->
+        <div id="tab-advances" class="hidden">
+          <div class="card" style="margin-bottom:16px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+              <div>
+                <h2 style="font-size:1.05rem;font-weight:700;">Advance &amp; Due Summary</h2>
+                <div style="font-size:0.82rem;color:var(--text-muted);">Total Outstanding Due across all staff: <strong id="advGrandTotal" style="color:var(--danger);">₹0</strong></div>
+              </div>
+              <button id="openAddAdvanceBtn" class="btn btn-primary btn-sm" type="button">+ Add Advance / Payment</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Employee</th>
+                    <th>Mobile</th>
+                    <th>Total Given</th>
+                    <th>Total Paid</th>
+                    <th>Balance Due</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="advSummaryTableBody">
+                  <tr><td colspan="6" class="empty-state">Loading advances...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 style="font-size:0.98rem;font-weight:700;margin-bottom:12px;">Advance History</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Employee</th>
+                    <th>Type</th>
+                    <th>Amount</th>
+                    <th>Note</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="advEntriesTableBody">
+                  <tr><td colspan="6" class="empty-state">No advance entries yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
         <!-- Tab: Settings & Retention -->
         <div id="tab-settings" class="hidden">
           <div class="retention-banner">
@@ -559,6 +636,51 @@
       </div>
       <img id="photoModalImg" class="photo-modal-img" alt="Attendance selfie" />
       <div id="photoModalMeta" style="font-size:0.85rem;color:var(--text-muted);"></div>
+    </div>
+  </div>
+
+  <!-- Add Advance / Payment Modal -->
+  <div id="advanceModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-title">Add Advance / Payment</div>
+        <button id="closeAdvanceModal" class="modal-close" type="button">&times;</button>
+      </div>
+      <form id="advanceForm">
+        <div class="field">
+          <label class="field-label" for="advEmpSelect">Employee</label>
+          <select id="advEmpSelect" required>
+            <option value="">-- Select Employee --</option>
+          </select>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label class="field-label" for="advType">Type</label>
+            <select id="advType" required>
+              <option value="GIVEN">Advance Given (Due +)</option>
+              <option value="PAID">Payment / Deducted (Due -)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="advAmount">Amount (₹)</label>
+            <input id="advAmount" type="number" min="1" step="any" required placeholder="e.g., 2000" />
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label class="field-label" for="advDate">Date</label>
+            <input id="advDate" type="date" required />
+          </div>
+          <div class="field">
+            <label class="field-label" for="advNote">Note (Optional)</label>
+            <input id="advNote" type="text" maxlength="200" placeholder="e.g., Cash advance" />
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
+          <button id="cancelAdvanceModal" class="btn btn-outline" type="button">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Entry</button>
+        </div>
+      </form>
     </div>
   </div>
 

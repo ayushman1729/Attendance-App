@@ -299,12 +299,13 @@
     document.querySelectorAll('.tab-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === tab);
     });
-    ['logs', 'report', 'employees', 'settings'].forEach((id) => {
+    ['logs', 'report', 'employees', 'advances', 'settings'].forEach((id) => {
       document.getElementById(`tab-${id}`).classList.toggle('hidden', id !== tab);
     });
     if (tab === 'logs') loadAttendance();
     if (tab === 'report') populateReportEmployees();
     if (tab === 'employees') loadEmployees();
+    if (tab === 'advances') loadAdvances();
     if (tab === 'settings') loadSettings();
   }
 
@@ -838,6 +839,168 @@
   photoModal.addEventListener('click', (e) => {
     if (e.target === photoModal) photoModal.classList.add('hidden');
   });
+
+  // Advances / Dues Management
+  const advGrandTotal = document.getElementById('advGrandTotal');
+  const advSummaryTableBody = document.getElementById('advSummaryTableBody');
+  const advEntriesTableBody = document.getElementById('advEntriesTableBody');
+  const openAddAdvanceBtn = document.getElementById('openAddAdvanceBtn');
+  const advanceModal = document.getElementById('advanceModal');
+  const closeAdvanceModal = document.getElementById('closeAdvanceModal');
+  const cancelAdvanceModal = document.getElementById('cancelAdvanceModal');
+  const advanceForm = document.getElementById('advanceForm');
+  const advEmpSelect = document.getElementById('advEmpSelect');
+  const advType = document.getElementById('advType');
+  const advAmount = document.getElementById('advAmount');
+  const advDate = document.getElementById('advDate');
+  const advNote = document.getElementById('advNote');
+
+  function fmtINR(v) {
+    return '₹' + (Number(v) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  }
+
+  function populateAdvanceEmployees() {
+    if (!advEmpSelect) return;
+    const prev = advEmpSelect.value;
+    advEmpSelect.innerHTML =
+      '<option value="">-- Select Employee --</option>' +
+      employeesCache
+        .map((e) => `<option value="${e.id}">${escapeHtml(e.name)} (${escapeHtml(e.mobile)})</option>`)
+        .join('');
+    if (prev) advEmpSelect.value = prev;
+  }
+
+  async function loadAdvances() {
+    try {
+      const res = await apiFetch('/api/admin/advances');
+      const data = await res.json();
+      if (advGrandTotal) advGrandTotal.textContent = fmtINR(data.total_due);
+
+      const summary = data.summary || [];
+      if (advSummaryTableBody) {
+        if (summary.length === 0) {
+          advSummaryTableBody.innerHTML = '<tr><td colspan="6" class="empty-state">No employees found.</td></tr>';
+        } else {
+          advSummaryTableBody.innerHTML = summary
+            .map((s) => {
+              const dueColor = s.balance_due > 0 ? 'var(--danger)' : 'var(--success)';
+              return `
+                <tr>
+                  <td style="font-weight:600;">${escapeHtml(s.name)}</td>
+                  <td>${escapeHtml(s.mobile)}</td>
+                  <td>${fmtINR(s.total_given)}</td>
+                  <td>${fmtINR(s.total_paid)}</td>
+                  <td style="font-weight:700;color:${dueColor};">${fmtINR(s.balance_due)}</td>
+                  <td>
+                    <button type="button" class="btn btn-primary btn-sm" data-add-adv="${s.employee_id}">+ Add / Pay</button>
+                  </td>
+                </tr>
+              `;
+            })
+            .join('');
+          advSummaryTableBody.querySelectorAll('[data-add-adv]').forEach((btn) => {
+            btn.addEventListener('click', () => openAdvanceModal(btn.dataset.addAdv));
+          });
+        }
+      }
+
+      const entries = data.entries || [];
+      if (advEntriesTableBody) {
+        if (entries.length === 0) {
+          advEntriesTableBody.innerHTML = '<tr><td colspan="6" class="empty-state">No advance entries yet.</td></tr>';
+        } else {
+          advEntriesTableBody.innerHTML = entries
+            .map((e) => {
+              const badge =
+                e.type === 'GIVEN'
+                  ? '<span class="pill pill-danger">Advance Given</span>'
+                  : '<span class="pill pill-success">Paid / Deducted</span>';
+              return `
+                <tr>
+                  <td style="white-space:nowrap;">${escapeHtml(e.date)}</td>
+                  <td><div style="font-weight:600;">${escapeHtml(e.employee_name)}</div><div style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(e.mobile)}</div></td>
+                  <td>${badge}</td>
+                  <td style="font-weight:700;">${fmtINR(e.amount)}</td>
+                  <td style="color:var(--text-muted);font-size:0.84rem;">${escapeHtml(e.note || '—')}</td>
+                  <td>
+                    <button type="button" class="btn btn-danger btn-sm" data-del-adv="${e.id}">Delete</button>
+                  </td>
+                </tr>
+              `;
+            })
+            .join('');
+          advEntriesTableBody.querySelectorAll('[data-del-adv]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const pwd = prompt('Enter Admin Password to delete this advance entry:');
+              if (!pwd) return;
+              try {
+                const r = await fetch(`/api/admin/advances/${btn.dataset.delAdv}`, {
+                  method: 'DELETE',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${getToken()}`,
+                    'x-admin-password': pwd,
+                  },
+                });
+                const d = await r.json();
+                if (r.ok) {
+                  window.showToast(d.message, 'success');
+                  loadAdvances();
+                } else {
+                  window.showToast(d.error || 'Could not delete entry.', 'error');
+                }
+              } catch (_) {
+                window.showToast('Network error.', 'error');
+              }
+            });
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
+  function openAdvanceModal(empId) {
+    populateAdvanceEmployees();
+    if (empId && advEmpSelect) advEmpSelect.value = String(empId);
+    if (advType) advType.value = 'GIVEN';
+    if (advAmount) advAmount.value = '';
+    if (advDate) advDate.value = new Date().toISOString().slice(0, 10);
+    if (advNote) advNote.value = '';
+    if (advanceModal) advanceModal.classList.remove('hidden');
+  }
+  function hideAdvanceModal() {
+    if (advanceModal) advanceModal.classList.add('hidden');
+  }
+  if (openAddAdvanceBtn) openAddAdvanceBtn.addEventListener('click', () => openAdvanceModal());
+  if (closeAdvanceModal) closeAdvanceModal.addEventListener('click', hideAdvanceModal);
+  if (cancelAdvanceModal) cancelAdvanceModal.addEventListener('click', hideAdvanceModal);
+  if (advanceForm) {
+    advanceForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const res = await apiFetch('/api/admin/advances', {
+          method: 'POST',
+          body: JSON.stringify({
+            employee_id: Number(advEmpSelect.value),
+            type: advType.value,
+            amount: Number(advAmount.value),
+            date: advDate.value,
+            note: advNote.value.trim(),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          window.showToast(data.error || 'Could not save entry.', 'error');
+          return;
+        }
+        window.showToast(data.message, 'success');
+        hideAdvanceModal();
+        loadAdvances();
+      } catch (_) {
+        window.showToast('Network error.', 'error');
+      }
+    });
+  }
 
   // Manual Check-Out Modal (Admin password protected)
   const manualOutModal = document.getElementById('manualOutModal');
