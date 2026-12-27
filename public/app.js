@@ -183,26 +183,37 @@ async function loadMyHistory(mobile) {
             month: 'short',
             weekday: 'short',
           });
-          const sessionsHtml =
-            d.sessions && d.sessions.length > 0
-              ? `<div style="margin-top:4px;display:flex;flex-direction:column;gap:2px;">` +
-                d.sessions
-                  .map(
-                    (s, idx) =>
-                      `<div style="font-size:0.72rem;color:var(--text-muted);white-space:nowrap;">` +
-                      `<strong style="color:var(--primary);">S${idx + 1}:</strong> ${formatTimeShort(s.check_in)} &rarr; ${
-                        s.check_out ? `${formatTimeShort(s.check_out)} (${formatDuration(s.duration_minutes)})` : '<span style="color:var(--success);">Active</span>'
-                      }</div>`
-                  )
-                  .join('') +
-                `</div>`
+          const sessions = d.sessions && d.sessions.length > 0 ? d.sessions : [];
+          const inCol = sessions.length
+            ? sessions
+                .map(
+                  (s, idx) =>
+                    `<div style="white-space:nowrap;line-height:1.6;"><span style="color:var(--text-muted);font-size:0.72rem;font-weight:700;">S${idx + 1}:</span> <span style="color:var(--success);font-weight:600;">${formatTimeShort(s.check_in)}</span></div>`
+                )
+                .join('')
+            : `<span style="color:var(--success);font-weight:600;">${formatTimeShort(d.check_in)}</span>`;
+          const outCol = sessions.length
+            ? sessions
+                .map(
+                  (s, idx) =>
+                    `<div style="white-space:nowrap;line-height:1.6;"><span style="color:var(--text-muted);font-size:0.72rem;font-weight:700;">S${idx + 1}:</span> ${
+                      s.check_out
+                        ? `<span style="color:var(--warning);font-weight:600;">${formatTimeShort(s.check_out)}</span>`
+                        : '<span style="color:var(--success);font-size:0.75rem;">Active</span>'
+                    }</div>`
+                )
+                .join('')
+            : `<span style="color:var(--warning);font-weight:600;">${formatTimeShort(d.check_out)}</span>`;
+          const totalSub =
+            sessions.length > 1
+              ? `<div style="font-size:0.7rem;color:var(--primary);font-weight:600;white-space:nowrap;">${sessions.length} sessions</div>`
               : '';
           return `
             <tr>
-              <td style="font-weight:600;vertical-align:top;">${dateLabel}${sessionsHtml}</td>
-              <td style="color:var(--success);font-weight:600;vertical-align:top;">${formatTimeShort(d.check_in)}</td>
-              <td style="color:var(--warning);font-weight:600;vertical-align:top;">${formatTimeShort(d.check_out)}</td>
-              <td style="font-weight:700;vertical-align:top;">${formatDuration(d.duration_minutes)}</td>
+              <td style="font-weight:600;vertical-align:top;white-space:nowrap;">${dateLabel}</td>
+              <td style="vertical-align:top;">${inCol}</td>
+              <td style="vertical-align:top;">${outCol}</td>
+              <td style="font-weight:700;vertical-align:top;">${formatDuration(d.duration_minutes)}${totalSub}</td>
             </tr>
           `;
         })
@@ -282,6 +293,10 @@ async function lookupEmployee(rawMobile) {
       pinWrapper.classList.add('hidden');
     }
     empPreview.classList.remove('hidden');
+    // Save session so page refresh keeps employee logged in
+    try {
+      sessionStorage.setItem('attendflow_emp_session', JSON.stringify({ mobile: data.employee.mobile, pin: pinVal }));
+    } catch (_) {}
     loadMyHistory(data.employee.mobile);
   } catch (err) {
     empError.textContent = 'Network error while checking mobile number.';
@@ -311,6 +326,9 @@ if (pinInput) {
 if (empLogoutBtn) {
   empLogoutBtn.addEventListener('click', () => {
     state.employee = null;
+    try {
+      sessionStorage.removeItem('attendflow_emp_session');
+    } catch (_) {}
     mobileInput.value = '';
     if (pinInput) pinInput.value = '';
     empPreview.classList.add('hidden');
@@ -668,5 +686,14 @@ submitAttendanceBtn.addEventListener('click', async () => {
   }
 });
 
-// Initialize on load
-loadPublicConfig();
+// Initialize on load (and restore employee login after page refresh)
+loadPublicConfig().then(() => {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem('attendflow_emp_session') || 'null');
+    if (saved && saved.mobile) {
+      mobileInput.value = saved.mobile;
+      if (pinInput && saved.pin) pinInput.value = saved.pin;
+      lookupEmployee(saved.mobile);
+    }
+  } catch (_) {}
+});

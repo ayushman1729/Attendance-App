@@ -436,28 +436,39 @@
           let badge = '<span class="pill" style="background:var(--bg);color:var(--text-muted);">Upcoming</span>';
           if (d.status === 'PRESENT') badge = '<span class="pill pill-success">Present</span>';
           if (d.status === 'ABSENT') badge = '<span class="pill pill-danger">Absent</span>';
-          const sessionsHtml =
-            d.sessions && d.sessions.length > 0
-              ? `<div style="margin-top:4px;display:flex;flex-direction:column;gap:2px;">` +
-                d.sessions
-                  .map(
-                    (s, idx) =>
-                      `<div style="font-size:0.72rem;color:var(--text-muted);white-space:nowrap;">` +
-                      `<strong style="color:var(--primary);">S${idx + 1}:</strong> ${fmtTime(s.check_in)} &rarr; ${
-                        s.check_out ? `${fmtTime(s.check_out)} (${fmtDuration(s.duration_minutes)})` : '<span style="color:var(--success);">Active</span>'
-                      }</div>`
-                  )
-                  .join('') +
-                `</div>`
+          const sessions = d.sessions && d.sessions.length > 0 ? d.sessions : [];
+          const inCol = sessions.length
+            ? sessions
+                .map(
+                  (s, idx) =>
+                    `<div style="white-space:nowrap;line-height:1.6;"><span style="color:var(--text-muted);font-size:0.72rem;font-weight:700;">S${idx + 1}:</span> <span style="color:var(--success);font-weight:600;">${fmtTime(s.check_in)}</span></div>`
+                )
+                .join('')
+            : `<span style="color:var(--success);font-weight:600;">${fmtTime(d.check_in)}</span>`;
+          const outCol = sessions.length
+            ? sessions
+                .map(
+                  (s, idx) =>
+                    `<div style="white-space:nowrap;line-height:1.6;"><span style="color:var(--text-muted);font-size:0.72rem;font-weight:700;">S${idx + 1}:</span> ${
+                      s.check_out
+                        ? `<span style="color:var(--warning);font-weight:600;">${fmtTime(s.check_out)}</span>`
+                        : '<span style="color:var(--success);font-size:0.75rem;">Active</span>'
+                    }</div>`
+                )
+                .join('')
+            : `<span style="color:var(--warning);font-weight:600;">${fmtTime(d.check_out)}</span>`;
+          const totalSub =
+            sessions.length > 1
+              ? `<div style="font-size:0.7rem;color:var(--primary);font-weight:600;white-space:nowrap;">${sessions.length} sessions</div>`
               : '';
           return `
             <tr>
-              <td style="font-weight:600;vertical-align:top;">${d.date}${sessionsHtml}</td>
+              <td style="font-weight:600;vertical-align:top;white-space:nowrap;">${d.date}</td>
               <td style="vertical-align:top;">${d.day_name}</td>
               <td style="vertical-align:top;">${badge}</td>
-              <td style="color:var(--success);font-weight:600;vertical-align:top;">${fmtTime(d.check_in)}</td>
-              <td style="color:var(--warning);font-weight:600;vertical-align:top;">${fmtTime(d.check_out)}</td>
-              <td style="font-weight:700;vertical-align:top;">${fmtDuration(d.duration_minutes)}</td>
+              <td style="vertical-align:top;">${inCol}</td>
+              <td style="vertical-align:top;">${outCol}</td>
+              <td style="font-weight:700;vertical-align:top;">${fmtDuration(d.duration_minutes)}${totalSub}</td>
             </tr>
           `;
         })
