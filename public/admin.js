@@ -438,7 +438,7 @@
           if (d.status === 'ABSENT') badge = '<span class="pill pill-danger">Absent</span>';
           return `
             <tr>
-              <td style="font-weight:600;">${d.date}</td>
+              <td style="font-weight:600;">${d.date}${d.session_count > 1 ? `<div style="font-size:0.72rem;color:var(--primary);font-weight:600;">${d.session_count} sessions</div>` : ''}</td>
               <td>${d.day_name}</td>
               <td>${badge}</td>
               <td style="color:var(--success);font-weight:600;">${fmtTime(d.check_in)}</td>

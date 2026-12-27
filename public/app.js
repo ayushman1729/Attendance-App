@@ -183,9 +183,10 @@ async function loadMyHistory(mobile) {
             month: 'short',
             weekday: 'short',
           });
+          const sessNote = d.session_count > 1 ? `<div style="font-size:0.72rem;color:var(--primary);font-weight:600;">${d.session_count} sessions</div>` : '';
           return `
             <tr>
-              <td style="font-weight:600;">${dateLabel}</td>
+              <td style="font-weight:600;">${dateLabel}${sessNote}</td>
               <td style="color:var(--success);font-weight:600;">${formatTimeShort(d.check_in)}</td>
               <td style="color:var(--warning);font-weight:600;">${formatTimeShort(d.check_out)}</td>
               <td>${formatDuration(d.duration_minutes)}</td>
@@ -238,19 +239,30 @@ async function lookupEmployee(rawMobile) {
     empName.textContent = data.employee.name;
     empMeta.textContent = `${data.employee.employee_code} • ${data.employee.department} • ${data.employee.mobile}`;
 
-    if (data.today_records && data.today_records.length > 0) {
-      const last = data.today_records[0];
-      const t = new Date(last.created_at).toLocaleTimeString('en-IN', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      });
-      empTodayStatus.textContent = `Today: Last ${last.type === 'IN' ? 'Check-In' : 'Check-Out'} at ${t}`;
+    const todayRecs = data.today_records || []; // newest first
+    const lastScan = todayRecs[0] || null;
+    const sessionCount = todayRecs.filter((r) => r.type === 'IN').length;
+
+    if (!lastScan || lastScan.type === 'OUT') {
+      // Ready for Check-In (new session)
+      typeInBtn.disabled = false;
+      typeOutBtn.disabled = true;
+      setAttendanceType('IN');
+      submitAttendanceBtn.disabled = false;
+      submitAttendanceBtn.textContent = sessionCount > 0 ? `Submit Check-In (Session ${sessionCount + 1})` : 'Submit Check-In';
+      empTodayStatus.textContent = lastScan
+        ? `Today: ${sessionCount} session(s) • Last Out at ${formatTimeShort(lastScan.created_at)}`
+        : 'Today: Not checked in yet';
     } else {
-      empTodayStatus.textContent = 'Today: Not marked yet';
+      // Currently checked in -> ready for Check-Out
+      typeInBtn.disabled = true;
+      typeOutBtn.disabled = false;
+      setAttendanceType('OUT');
+      submitAttendanceBtn.disabled = false;
+      submitAttendanceBtn.textContent = `Submit Check-Out (Session ${sessionCount})`;
+      empTodayStatus.textContent = `Today: In at ${formatTimeShort(lastScan.created_at)} (Session ${sessionCount})`;
     }
 
-    setAttendanceType(data.suggested_type || 'IN');
     if (data.require_pin) {
       pinWrapper.classList.remove('hidden');
     } else {
@@ -291,6 +303,10 @@ if (empLogoutBtn) {
     empPreview.classList.add('hidden');
     empError.classList.add('hidden');
     if (myHistoryCard) myHistoryCard.classList.add('hidden');
+    typeInBtn.disabled = false;
+    typeOutBtn.disabled = false;
+    submitAttendanceBtn.disabled = false;
+    submitAttendanceBtn.textContent = 'Submit Attendance';
     submitMessage.innerHTML = '';
     mobileInput.focus();
   });
@@ -604,6 +620,8 @@ submitAttendanceBtn.addEventListener('click', async () => {
     if (!res.ok) {
       submitMessage.innerHTML = `<div class="emp-error">${data.error || 'Failed to mark attendance.'}</div>`;
       window.showToast(data.error || 'Failed to mark attendance.', 'error');
+      submitAttendanceBtn.disabled = false;
+      submitAttendanceBtn.textContent = state.type === 'OUT' ? 'Submit Check-Out' : 'Submit Check-In';
     } else {
       const timeStr = new Date(data.record.created_at).toLocaleTimeString('en-IN', {
         hour: '2-digit',
@@ -632,7 +650,6 @@ submitAttendanceBtn.addEventListener('click', async () => {
     }
   } catch (err) {
     window.showToast('Network error while submitting attendance.', 'error');
-  } finally {
     submitAttendanceBtn.disabled = false;
     submitAttendanceBtn.textContent = 'Submit Attendance';
   }

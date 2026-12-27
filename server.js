@@ -146,6 +146,37 @@ app.get('/api/employees/lookup/:mobile', async (req, res) => {
   }
 });
 
+// Helper: pair alternating IN/OUT scans into sessions and calculate exact total worked minutes
+function pairSessions(scans) {
+  const sessions = [];
+  let openIn = null;
+  let totalMinutes = 0;
+
+  for (const s of scans) {
+    if (s.type === 'IN') {
+      openIn = s.created_at || s.time;
+    } else if (s.type === 'OUT' && openIn) {
+      const outTime = s.created_at || s.time;
+      const diff = new Date(outTime).getTime() - new Date(openIn).getTime();
+      const mins = diff > 0 ? Math.round(diff / 60000) : 0;
+      totalMinutes += mins;
+      sessions.push({ check_in: openIn, check_out: outTime, duration_minutes: mins });
+      openIn = null;
+    }
+  }
+  if (openIn) {
+    sessions.push({ check_in: openIn, check_out: null, duration_minutes: null });
+  }
+
+  return {
+    sessions,
+    session_count: sessions.length,
+    total_minutes: sessions.some((x) => x.duration_minutes !== null) ? totalMinutes : null,
+    first_in: sessions.length > 0 ? sessions[0].check_in : null,
+    last_out: [...sessions].reverse().find((x) => x.check_out)?.check_out || null,
+  };
+}
+
 // Employee self-service attendance history
 app.get('/api/employees/history/:mobile', async (req, res) => {
   try {
@@ -180,30 +211,22 @@ app.get('/api/employees/history/:mobile', async (req, res) => {
     const byDate = {};
     for (const r of records) {
       if (!byDate[r.date]) {
-        byDate[r.date] = { date: r.date, check_in: null, check_out: null, scans: [] };
+        byDate[r.date] = [];
       }
-      byDate[r.date].scans.push({ type: r.type, time: r.created_at, distance_meters: r.distance_meters });
-      if (r.type === 'IN' && !byDate[r.date].check_in) {
-        byDate[r.date].check_in = r.created_at;
-      }
-      if (r.type === 'OUT') {
-        byDate[r.date].check_out = r.created_at;
-      }
+      byDate[r.date].push(r);
     }
 
-    const days = Object.values(byDate)
-      .map((d) => {
-        let duration_minutes = null;
-        if (d.check_in && d.check_out) {
-          const diff = new Date(d.check_out).getTime() - new Date(d.check_in).getTime();
-          if (diff > 0) duration_minutes = Math.round(diff / 60000);
-        }
+    const days = Object.entries(byDate)
+      .map(([date, scans]) => {
+        const paired = pairSessions(scans);
         return {
-          date: d.date,
-          check_in: d.check_in,
-          check_out: d.check_out,
-          duration_minutes,
-          scan_count: d.scans.length,
+          date,
+          check_in: paired.first_in,
+          check_out: paired.last_out,
+          duration_minutes: paired.total_minutes,
+          session_count: paired.session_count,
+          sessions: paired.sessions,
+          scan_count: scans.length,
         };
       })
       .sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -287,6 +310,28 @@ app.post('/api/attendance', async (req, res) => {
 
     const now = new Date().toISOString();
     const today = getTodayDateString();
+
+    // Strict alternating IN -> OUT -> IN -> OUT (supports multiple breaks/sessions per day, blocks double IN or double OUT)
+    const todayExisting = await queryAll(
+      'SELECT type, created_at FROM attendance WHERE employee_id = ? AND date = ? ORDER BY created_at DESC LIMIT 1',
+      [emp.id, today]
+    );
+    const lastScan = todayExisting[0] || null;
+    const fmtTodayTime = (iso) =>
+      new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+
+    if (type === 'IN' && lastScan && lastScan.type === 'IN') {
+      return res.status(409).json({
+        error: `You are already checked in (since ${fmtTodayTime(lastScan.created_at)}). Please mark Check-Out first.`,
+      });
+    }
+    if (type === 'OUT' && (!lastScan || lastScan.type === 'OUT')) {
+      return res.status(400).json({
+        error: lastScan
+          ? `You already checked out at ${fmtTodayTime(lastScan.created_at)}. Mark Check-In when you return.`
+          : 'Please mark Check-In first before marking Check-Out.',
+      });
+    }
 
     const newId = await insertAndGetId(
       `INSERT INTO attendance
@@ -587,12 +632,8 @@ app.get('/api/admin/report', requireAdmin, async (req, res) => {
 
     const byDate = {};
     for (const r of records) {
-      if (!byDate[r.date]) {
-        byDate[r.date] = { check_in: null, check_out: null, scans: 0 };
-      }
-      byDate[r.date].scans++;
-      if (r.type === 'IN' && !byDate[r.date].check_in) byDate[r.date].check_in = r.created_at;
-      if (r.type === 'OUT') byDate[r.date].check_out = r.created_at;
+      if (!byDate[r.date]) byDate[r.date] = [];
+      byDate[r.date].push(r);
     }
 
     const days = [];
@@ -604,21 +645,23 @@ app.get('/api/admin/report', requireAdmin, async (req, res) => {
       const dateStr = `${month}-${String(day).padStart(2, '0')}`;
       const dt = new Date(yearNum, monthNum - 1, day);
       const dayName = dt.toLocaleDateString('en-IN', { weekday: 'short' });
-      const entry = byDate[dateStr];
+      const scans = byDate[dateStr];
       const isFuture = dateStr > todayStr;
 
       let status = 'FUTURE';
       let durationMinutes = null;
-      if (entry) {
+      let firstIn = null;
+      let lastOut = null;
+      let sessionCount = 0;
+      if (scans && scans.length > 0) {
         status = 'PRESENT';
         presentDays++;
-        if (entry.check_in && entry.check_out) {
-          const diff = new Date(entry.check_out).getTime() - new Date(entry.check_in).getTime();
-          if (diff > 0) {
-            durationMinutes = Math.round(diff / 60000);
-            totalMinutes += durationMinutes;
-          }
-        }
+        const paired = pairSessions(scans);
+        firstIn = paired.first_in;
+        lastOut = paired.last_out;
+        durationMinutes = paired.total_minutes;
+        sessionCount = paired.session_count;
+        if (durationMinutes !== null) totalMinutes += durationMinutes;
       } else if (!isFuture) {
         status = 'ABSENT';
         absentDays++;
@@ -628,10 +671,11 @@ app.get('/api/admin/report', requireAdmin, async (req, res) => {
         date: dateStr,
         day_name: dayName,
         status,
-        check_in: entry ? entry.check_in : null,
-        check_out: entry ? entry.check_out : null,
+        check_in: firstIn,
+        check_out: lastOut,
         duration_minutes: durationMinutes,
-        scan_count: entry ? entry.scans : 0,
+        session_count: sessionCount,
+        scan_count: scans ? scans.length : 0,
       });
     }
 
@@ -715,10 +759,8 @@ app.get('/api/admin/report/export-xlsx', async (req, res) => {
     const map = {};
     for (const r of allRecords) {
       if (!map[r.employee_id]) map[r.employee_id] = {};
-      if (!map[r.employee_id][r.date]) map[r.employee_id][r.date] = { check_in: null, check_out: null };
-      const slot = map[r.employee_id][r.date];
-      if (r.type === 'IN' && !slot.check_in) slot.check_in = r.created_at;
-      if (r.type === 'OUT') slot.check_out = r.created_at;
+      if (!map[r.employee_id][r.date]) map[r.employee_id][r.date] = [];
+      map[r.employee_id][r.date].push(r);
     }
 
     const summaryRows = [];
@@ -737,18 +779,13 @@ app.get('/api/admin/report/export-xlsx', async (req, res) => {
 
       const empMap = map[emp.id] || {};
       for (const d of dates) {
-        const entry = empMap[d];
+        const scans = empMap[d];
         const isFuture = d > defaultTo;
-        if (entry) {
+        if (scans && scans.length > 0) {
           presentDays++;
-          let durMin = null;
-          if (entry.check_in && entry.check_out) {
-            const diff = new Date(entry.check_out).getTime() - new Date(entry.check_in).getTime();
-            if (diff > 0) {
-              durMin = Math.round(diff / 60000);
-              totalMinutes += durMin;
-            }
-          }
+          const paired = pairSessions(scans);
+          const durMin = paired.total_minutes;
+          if (durMin !== null) totalMinutes += durMin;
           row[d] = durMin !== null ? fmtMinutesSimple(durMin) : 'P';
           detailRows.push({
             Date: d,
@@ -756,8 +793,9 @@ app.get('/api/admin/report/export-xlsx', async (req, res) => {
             Name: emp.name,
             Mobile: emp.mobile,
             Status: 'PRESENT',
-            'Check-In': fmtTimeIST(entry.check_in),
-            'Check-Out': fmtTimeIST(entry.check_out),
+            Sessions: paired.session_count,
+            'First Check-In': fmtTimeIST(paired.first_in),
+            'Last Check-Out': fmtTimeIST(paired.last_out),
             'Working Time': fmtMinutesSimple(durMin),
             Minutes: durMin || 0,
           });
@@ -770,8 +808,9 @@ app.get('/api/admin/report/export-xlsx', async (req, res) => {
             Name: emp.name,
             Mobile: emp.mobile,
             Status: 'ABSENT',
-            'Check-In': '',
-            'Check-Out': '',
+            Sessions: 0,
+            'First Check-In': '',
+            'Last Check-Out': '',
             'Working Time': '',
             Minutes: 0,
           });
