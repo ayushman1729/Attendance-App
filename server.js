@@ -403,7 +403,12 @@ app.post('/api/attendance', async (req, res) => {
       );
       const lastScan = todayExisting[0] || null;
       const fmtTodayTime = (iso) =>
-        new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+        new Date(iso).toLocaleTimeString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+        });
 
       if (type === 'IN' && lastScan && lastScan.type === 'IN') {
         return {
@@ -721,7 +726,7 @@ app.get('/api/admin/attendance/export', requireAdmin, async (req, res) => {
           escapeCsv(r.mobile),
           r.type,
           r.date,
-          r.created_at,
+          escapeCsv(fmtTimeIST(r.created_at)),
           r.distance_meters,
           r.latitude,
           r.longitude,
@@ -868,7 +873,12 @@ function fmtMinutesSimple(mins) {
 
 function fmtTimeIST(iso) {
   if (!iso) return '';
-  return new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+  return new Date(iso).toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
 }
 
 // Export Excel (.xlsx) for ALL employees over custom date range
@@ -972,7 +982,7 @@ app.get('/api/admin/report/export-xlsx', async (req, res) => {
 
       row['Present Days'] = presentDays;
       row['Absent Days'] = absentDays;
-      row['Total Hours'] = fmtMinutesSimple(totalMinutes) || '0m';
+      row['Total Hours'] = fmtMinutesSimple(totalMinutes) || '0 min';
       row['Total Minutes'] = totalMinutes;
       summaryRows.push(row);
     }
@@ -980,6 +990,18 @@ app.get('/api/admin/report/export-xlsx', async (req, res) => {
     const wb = XLSX.utils.book_new();
     const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
     const wsDetails = XLSX.utils.json_to_sheet(detailRows);
+    wsDetails['!cols'] = [
+      { wch: 13 }, // Date
+      { wch: 10 }, // Code
+      { wch: 24 }, // Name
+      { wch: 14 }, // Mobile
+      { wch: 13 }, // Status
+      { wch: 10 }, // Sessions
+      { wch: 14 }, // First Check-In
+      { wch: 14 }, // Last Check-Out
+      { wch: 18 }, // Working Time
+      { wch: 10 }, // Minutes
+    ];
     XLSX.utils.book_append_sheet(wb, wsSummary, 'Monthly Summary');
     XLSX.utils.book_append_sheet(wb, wsDetails, 'Daily Details');
 
