@@ -1016,6 +1016,13 @@ app.get('/api/admin/report/export-xlsx', async (req, res) => {
   }
 });
 
+function isValidIsoDate(str) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(str || ''))) return false;
+  const [y, m, d] = str.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
 // Admin manual Check-Out for a forgotten session (requires admin password)
 app.post('/api/admin/attendance/manual-checkout', requireAdmin, async (req, res) => {
   try {
@@ -1032,8 +1039,11 @@ app.post('/api/admin/attendance/manual-checkout', requireAdmin, async (req, res)
     if (!admin || !verifyPassword(adminPassword, admin.password_hash)) {
       return res.status(401).json({ error: 'Wrong admin password.' });
     }
-    if (!employeeId || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) {
-      return res.status(400).json({ error: 'Valid employee, date, and time (HH:MM) are required.' });
+    if (!employeeId || !isValidIsoDate(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+      return res.status(400).json({ error: 'Valid employee, real calendar date, and 24h time (HH:MM) are required.' });
+    }
+    if (date > getTodayDateString()) {
+      return res.status(400).json({ error: 'Manual Check-Out cannot be set for a future date.' });
     }
 
     const emp = await queryOne('SELECT * FROM employees WHERE id = ?', [employeeId]);
