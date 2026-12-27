@@ -2,6 +2,12 @@
 
 (function () {
   const TOKEN_KEY = 'attendflow_admin_token';
+  const ADMIN_USER_KEY = 'attendflow_admin_username';
+  const IDLE_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes inactivity auto-logout
+
+  // Keep admin token in memory ONLY so page refresh always requires password again
+  let adminToken = '';
+  let idleTimer = null;
 
   const adminLoginWrapper = document.getElementById('adminLoginWrapper');
   const adminDashboard = document.getElementById('adminDashboard');
@@ -141,8 +147,54 @@
   let employeesCache = [];
 
   function getToken() {
-    return localStorage.getItem(TOKEN_KEY) || '';
+    return adminToken;
   }
+
+  function clearIdleTimer() {
+    if (idleTimer) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+  }
+
+  async function forceAdminLogout(reason) {
+    clearIdleTimer();
+    const oldToken = adminToken;
+    adminToken = '';
+    try {
+      localStorage.removeItem(TOKEN_KEY);
+    } catch (_) {}
+    if (oldToken) {
+      try {
+        await fetch('/api/admin/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${oldToken}` },
+        });
+      } catch (_) {}
+    }
+    if (adminPassword) adminPassword.value = '';
+    showLogin();
+    if (reason) window.showToast(reason, 'info');
+  }
+
+  function resetIdleTimer() {
+    if (!adminToken) return;
+    clearIdleTimer();
+    idleTimer = setTimeout(() => {
+      forceAdminLogout('Session timed out after 15 minutes of inactivity. Please sign in again.');
+    }, IDLE_TIMEOUT_MS);
+  }
+
+  ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'].forEach((evt) => {
+    document.addEventListener(evt, resetIdleTimer, { passive: true });
+  });
+
+  // Immediately clear any legacy stored admin token on page load (keep username only)
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+    const savedUser = localStorage.getItem(ADMIN_USER_KEY);
+    if (savedUser && adminUsername) adminUsername.value = savedUser;
+  } catch (_) {}
 
   function escapeHtml(str) {
     return String(str ?? '')
@@ -158,7 +210,11 @@
     if (token) headers.Authorization = `Bearer ${token}`;
     const res = await fetch(url, Object.assign({}, options, { headers }));
     if (res.status === 401 && !url.includes('/login')) {
-      localStorage.removeItem(TOKEN_KEY);
+      adminToken = '';
+      clearIdleTimer();
+      try {
+        localStorage.removeItem(TOKEN_KEY);
+      } catch (_) {}
       showLogin();
       throw new Error('Session expired');
     }
@@ -168,12 +224,20 @@
   function showLogin() {
     adminLoginWrapper.classList.remove('hidden');
     adminDashboard.classList.add('hidden');
+    try {
+      const savedUser = localStorage.getItem(ADMIN_USER_KEY);
+      if (savedUser && adminUsername && !adminUsername.value) {
+        adminUsername.value = savedUser;
+      }
+    } catch (_) {}
+    if (adminPassword) adminPassword.value = '';
   }
 
   function showDashboard(username) {
     adminLoginWrapper.classList.add('hidden');
     adminDashboard.classList.remove('hidden');
     if (username) adminWelcome.textContent = `Signed in as ${username}`;
+    resetIdleTimer();
     refreshAll();
   }
 
@@ -212,7 +276,11 @@
         loginError.classList.remove('hidden');
         return;
       }
-      localStorage.setItem(TOKEN_KEY, data.token);
+      adminToken = data.token;
+      try {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.setItem(ADMIN_USER_KEY, data.admin.username);
+      } catch (_) {}
       adminPassword.value = '';
       window.showToast('Welcome to Admin Dashboard!', 'success');
       showDashboard(data.admin.username);
@@ -223,14 +291,7 @@
   });
 
   // Logout
-  logoutBtn.addEventListener('click', async () => {
-    try {
-      await apiFetch('/api/admin/logout', { method: 'POST' });
-    } catch (_) {}
-    localStorage.removeItem(TOKEN_KEY);
-    showLogin();
-    window.showToast('Logged out successfully.');
-  });
+  logoutBtn.addEventListener('click', () => forceAdminLogout('Logged out successfully.'));
 
   refreshAdminBtn.addEventListener('click', refreshAll);
 
