@@ -330,6 +330,7 @@
           <button type="button" class="tab-btn" data-tab="report">Monthly Report</button>
           <button type="button" class="tab-btn" data-tab="employees">Employees</button>
           <button type="button" class="tab-btn" data-tab="advances">Advances / Dues</button>
+          <button type="button" class="tab-btn" data-tab="salary">Salary</button>
           <button type="button" class="tab-btn" data-tab="settings">Settings &amp; Retention</button>
         </div>
 
@@ -522,6 +523,62 @@
           </div>
         </div>
 
+        <!-- Tab: Salary (Dedicated payroll, paid weekly off, advance paid leaves & sandwich rule) -->
+        <div id="tab-salary" class="hidden">
+          <div class="card" style="margin-bottom:16px;">
+            <div class="toolbar" style="margin-bottom:14px;">
+              <div style="flex:1;min-width:180px;">
+                <h2 style="font-size:1.05rem;font-weight:700;">Monthly Salary Calculator</h2>
+                <div style="font-size:0.78rem;color:var(--text-muted);">
+                  Per-day = Salary ÷ Days in Month • Per-hour = Per-day ÷ Shift Hours • Holiday worked = Double • Sandwich absent = Leave cancelled
+                </div>
+              </div>
+              <div class="toolbar-field" style="max-width:170px;">
+                <label class="field-label" for="salaryMonthInput">Month</label>
+                <input id="salaryMonthInput" type="month" />
+              </div>
+              <button id="loadSalaryBtn" class="btn btn-primary" type="button">Calculate</button>
+              <button id="exportSalaryXlsxBtn" class="btn btn-success" type="button">Download Excel</button>
+            </div>
+
+            <div class="kpi-grid" style="grid-template-columns:repeat(3, 1fr);margin-bottom:16px;">
+              <div class="kpi-card" style="padding:14px;">
+                <div class="kpi-label">Total Gross Salary</div>
+                <div id="salTotalGross" class="kpi-value" style="color:var(--primary);font-size:1.45rem;">₹0</div>
+              </div>
+              <div class="kpi-card" style="padding:14px;">
+                <div class="kpi-label">Total Advance Due</div>
+                <div id="salTotalAdv" class="kpi-value" style="color:var(--danger);font-size:1.45rem;">₹0</div>
+              </div>
+              <div class="kpi-card" style="padding:14px;">
+                <div class="kpi-label">Total Net Payable</div>
+                <div id="salTotalNet" class="kpi-value" style="color:var(--success);font-size:1.45rem;">₹0</div>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Employee</th>
+                    <th>Base / Shift</th>
+                    <th>Weekly Off</th>
+                    <th>Days (P / A / Off)</th>
+                    <th>Hours</th>
+                    <th>Gross Salary</th>
+                    <th>Advance Due</th>
+                    <th>Net Payable</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="salaryTableBody">
+                  <tr><td colspan="9" class="empty-state">Click Calculate to view monthly salary sheet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
         <!-- Tab: Settings & Retention -->
         <div id="tab-settings" class="hidden">
           <div class="retention-banner">
@@ -636,6 +693,59 @@
       </div>
       <img id="photoModalImg" class="photo-modal-img" alt="Attendance selfie" />
       <div id="photoModalMeta" style="font-size:0.85rem;color:var(--text-muted);"></div>
+    </div>
+  </div>
+
+  <!-- Set Employee Salary & Paid Leaves Modal -->
+  <div id="salaryModal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:500px;">
+      <div class="modal-header">
+        <div id="salaryModalTitle" class="modal-title">Salary &amp; Paid Leave Settings</div>
+        <button id="closeSalaryModal" class="modal-close" type="button">&times;</button>
+      </div>
+      <form id="salaryConfigForm">
+        <input id="salEmpId" type="hidden" />
+        <div class="form-grid">
+          <div class="field">
+            <label class="field-label" for="salMonthlyInput">Monthly Salary (₹)</label>
+            <input id="salMonthlyInput" type="number" min="0" step="any" required placeholder="e.g., 15000" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="salShiftHours">Duty Hours / Day</label>
+            <input id="salShiftHours" type="number" min="1" max="24" step="0.5" required value="8" />
+          </div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="salWeekOff">Paid Weekly Off Day</label>
+          <select id="salWeekOff">
+            <option value="-1">None</option>
+            <option value="0">Sunday</option>
+            <option value="1">Monday</option>
+            <option value="2">Tuesday</option>
+            <option value="3">Wednesday</option>
+            <option value="4">Thursday</option>
+            <option value="5">Friday</option>
+            <option value="6">Saturday</option>
+          </select>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:16px;">
+          <button type="submit" class="btn btn-primary btn-sm">Save Salary Settings</button>
+        </div>
+      </form>
+
+      <div style="border-top:1px solid var(--border);padding-top:14px;">
+        <div style="font-size:0.9rem;font-weight:700;margin-bottom:8px;">Extra Advance Paid Leave Dates</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <input id="plDateInput" type="date" style="flex:1;min-width:140px;" />
+          <input id="plNoteInput" type="text" maxlength="100" placeholder="Reason (e.g., Festival)" style="flex:1;min-width:140px;" />
+          <button id="addPaidLeaveBtn" type="button" class="btn btn-success btn-sm">+ Add</button>
+        </div>
+        <div id="paidLeavesList" style="font-size:0.82rem;color:var(--text-muted);">No extra paid leave dates for this month.</div>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;margin-top:16px;">
+        <button id="cancelSalaryModal" class="btn btn-outline btn-sm" type="button">Close</button>
+      </div>
     </div>
   </div>
 

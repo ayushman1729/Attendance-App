@@ -1105,6 +1105,302 @@ app.delete('/api/admin/advances/:id', requireAdmin, async (req, res) => {
   }
 });
 
+// ================= ADMIN SALARY, PAID LEAVES & SANDWICH RULE =================
+
+function addDaysIso(dateStr, delta) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, m - 1, d + delta);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+async function computeMonthlySalaries(month) {
+  const [yearNum, monthNum] = month.split('-').map(Number);
+  const daysInMonth = new Date(yearNum, monthNum, 0).getDate();
+  const fromDate = `${month}-01`;
+  const toDate = `${month}-${String(daysInMonth).padStart(2, '0')}`;
+  // Buffer 1 day before & after month for accurate sandwich leave checks
+  const queryFrom = addDaysIso(fromDate, -1);
+  const queryTo = addDaysIso(toDate, 1);
+  const todayStr = getTodayDateString();
+
+  const employees = await queryAll(
+    'SELECT id, employee_code, name, mobile, department, active, monthly_salary, shift_hours, week_off_day FROM employees ORDER BY name ASC'
+  );
+  const allAttendance = await queryAll(
+    'SELECT employee_id, type, date, created_at FROM attendance WHERE date >= ? AND date <= ? ORDER BY created_at ASC',
+    [queryFrom, queryTo]
+  );
+  const allPaidLeaves = await queryAll(
+    'SELECT id, employee_id, date, note FROM paid_leaves WHERE date >= ? AND date <= ? ORDER BY date ASC',
+    [fromDate, toDate]
+  );
+  const allAdvances = await queryAll(
+    'SELECT employee_id, type, SUM(amount) AS total FROM advances GROUP BY employee_id, type'
+  );
+
+  // Index attendance by employee -> date -> scans[]
+  const attMap = {};
+  for (const r of allAttendance) {
+    if (!attMap[r.employee_id]) attMap[r.employee_id] = {};
+    if (!attMap[r.employee_id][r.date]) attMap[r.employee_id][r.date] = [];
+    attMap[r.employee_id][r.date].push(r);
+  }
+
+  // Index paid leaves by employee -> Set of dates + full list
+  const leaveSetMap = {};
+  const leaveListMap = {};
+  for (const l of allPaidLeaves) {
+    if (!leaveSetMap[l.employee_id]) {
+      leaveSetMap[l.employee_id] = new Set();
+      leaveListMap[l.employee_id] = [];
+    }
+    leaveSetMap[l.employee_id].add(l.date);
+    leaveListMap[l.employee_id].push(l);
+  }
+
+  // Index advance balance due by employee
+  const advDueMap = {};
+  for (const a of allAdvances) {
+    if (!advDueMap[a.employee_id]) advDueMap[a.employee_id] = 0;
+    const amt = Number(a.total) || 0;
+    if (a.type === 'GIVEN') advDueMap[a.employee_id] += amt;
+    else if (a.type === 'PAID') advDueMap[a.employee_id] -= amt;
+  }
+
+  let totalGross = 0;
+  let totalAdvanceDue = 0;
+  let totalNetPayable = 0;
+
+  const rows = employees.map((emp) => {
+    const monthlySalary = Math.max(0, Number(emp.monthly_salary) || 0);
+    const shiftHours = Math.max(1, Number(emp.shift_hours) || 8);
+    const weekOffDay = emp.week_off_day === null || emp.week_off_day === undefined ? -1 : parseInt(emp.week_off_day, 10);
+
+    const perDaySalary = monthlySalary / daysInMonth;
+    const perHourRate = perDaySalary / shiftHours;
+
+    const empAtt = attMap[emp.id] || {};
+    const empLeaves = leaveSetMap[emp.id] || new Set();
+
+    let workedMinutes = 0;
+    let presentDays = 0;
+    let absentDays = 0;
+    let paidLeaveDays = 0;
+    let holidayWorkedDays = 0;
+    let sandwichedDays = 0;
+    let grossRaw = 0;
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dateStr = `${month}-${String(day).padStart(2, '0')}`;
+      if (dateStr > todayStr) continue;
+
+      const dt = new Date(yearNum, monthNum - 1, day);
+      const dayOfWeek = dt.getDay();
+      const scans = empAtt[dateStr];
+      const hasWorked = scans && scans.length > 0;
+      const isPaidHoliday = dayOfWeek === weekOffDay || empLeaves.has(dateStr);
+
+      let dayMins = 0;
+      if (hasWorked) {
+        const paired = pairSessions(scans, dateStr, todayStr);
+        dayMins = paired.total_minutes || 0;
+        workedMinutes += dayMins;
+        presentDays++;
+      }
+
+      if (isPaidHoliday) {
+        // Sandwich rule: if BOTH previous day and next day are <= today AND absent, paid leave is cancelled
+        const prevDate = addDaysIso(dateStr, -1);
+        const nextDate = addDaysIso(dateStr, 1);
+        const prevAbsent = prevDate <= todayStr && !(empAtt[prevDate] && empAtt[prevDate].length > 0);
+        const nextAbsent = nextDate <= todayStr && !(empAtt[nextDate] && empAtt[nextDate].length > 0);
+        const isSandwiched = prevAbsent && nextAbsent;
+
+        if (isSandwiched) {
+          sandwichedDays++;
+          if (hasWorked) {
+            // Only normal worked hours paid, no free double leave
+            grossRaw += (dayMins / 60) * perHourRate;
+          }
+        } else {
+          // Paid holiday active!
+          paidLeaveDays++;
+          grossRaw += perDaySalary;
+          if (hasWorked) {
+            // Worked on paid holiday -> DOUBLE pay (paid leave + worked hours)
+            holidayWorkedDays++;
+            grossRaw += (dayMins / 60) * perHourRate;
+          }
+        }
+      } else {
+        if (hasWorked) {
+          grossRaw += (dayMins / 60) * perHourRate;
+        } else {
+          absentDays++;
+        }
+      }
+    }
+
+    const grossSalary = Math.round(grossRaw);
+    const advanceDue = Math.round((advDueMap[emp.id] || 0) * 100) / 100;
+    const netPayable = Math.round(grossSalary - advanceDue);
+
+    totalGross += grossSalary;
+    totalAdvanceDue += advanceDue;
+    totalNetPayable += netPayable;
+
+    return {
+      employee_id: emp.id,
+      employee_code: emp.employee_code,
+      name: emp.name,
+      mobile: emp.mobile,
+      department: emp.department,
+      monthly_salary: monthlySalary,
+      shift_hours: shiftHours,
+      week_off_day: weekOffDay,
+      per_day_salary: Math.round(perDaySalary * 100) / 100,
+      per_hour_rate: Math.round(perHourRate * 100) / 100,
+      days_in_month: daysInMonth,
+      worked_minutes: workedMinutes,
+      present_days: presentDays,
+      absent_days: absentDays,
+      paid_leave_days: paidLeaveDays,
+      holiday_worked_days: holidayWorkedDays,
+      sandwiched_days: sandwichedDays,
+      paid_leaves_list: leaveListMap[emp.id] || [],
+      gross_salary: grossSalary,
+      advance_due: advanceDue,
+      net_payable: netPayable,
+    };
+  });
+
+  return {
+    month,
+    days_in_month: daysInMonth,
+    summary: {
+      total_gross: Math.round(totalGross),
+      total_advance_due: Math.round(totalAdvanceDue * 100) / 100,
+      total_net_payable: Math.round(totalNetPayable),
+    },
+    rows,
+  };
+}
+
+app.get('/api/admin/salary', requireAdmin, async (req, res) => {
+  try {
+    const now = new Date();
+    const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? String(req.query.month) : defaultMonth;
+    const data = await computeMonthlySalaries(month);
+    res.json(data);
+  } catch (err) {
+    console.error('Salary calculation error:', err);
+    res.status(500).json({ error: 'Failed to calculate salaries.' });
+  }
+});
+
+app.put('/api/admin/salary/config/:employeeId', requireAdmin, async (req, res) => {
+  try {
+    const employeeId = parseInt(req.params.employeeId, 10);
+    const monthlySalary = Math.max(0, Number(req.body.monthly_salary) || 0);
+    const shiftHours = Math.max(1, Math.min(24, Number(req.body.shift_hours) || 8));
+    const weekOffDay = parseInt(req.body.week_off_day, 10);
+    const safeWeekOff = Number.isFinite(weekOffDay) && weekOffDay >= -1 && weekOffDay <= 6 ? weekOffDay : -1;
+
+    const info = await execute(
+      'UPDATE employees SET monthly_salary = ?, shift_hours = ?, week_off_day = ? WHERE id = ?',
+      [monthlySalary, shiftHours, safeWeekOff, employeeId]
+    );
+    if (!info.changes) return res.status(404).json({ error: 'Employee not found.' });
+    res.json({ message: 'Salary & weekly off settings saved!' });
+  } catch (err) {
+    console.error('Salary config error:', err);
+    res.status(500).json({ error: 'Failed to save salary settings.' });
+  }
+});
+
+app.post('/api/admin/paid-leaves', requireAdmin, async (req, res) => {
+  try {
+    const employeeId = parseInt(req.body.employee_id, 10);
+    const date = String(req.body.date || '').trim();
+    const note = String(req.body.note || '').trim().slice(0, 120) || 'Paid Leave';
+    if (!employeeId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return res.status(400).json({ error: 'Valid employee and date are required.' });
+    }
+    const existing = await queryOne('SELECT id FROM paid_leaves WHERE employee_id = ? AND date = ?', [employeeId, date]);
+    if (existing) {
+      return res.status(409).json({ error: 'Paid leave already added for this date.' });
+    }
+    const now = new Date().toISOString();
+    const id = await insertAndGetId(
+      'INSERT INTO paid_leaves (employee_id, date, note, created_at) VALUES (?, ?, ?, ?)',
+      [employeeId, date, note, now]
+    );
+    res.status(201).json({ message: `Paid leave added for ${date}.`, id });
+  } catch (err) {
+    console.error('Add paid leave error:', err);
+    res.status(500).json({ error: 'Failed to add paid leave.' });
+  }
+});
+
+app.delete('/api/admin/paid-leaves/:id', requireAdmin, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    await execute('DELETE FROM paid_leaves WHERE id = ?', [id]);
+    res.json({ message: 'Paid leave removed.' });
+  } catch (err) {
+    console.error('Delete paid leave error:', err);
+    res.status(500).json({ error: 'Failed to remove paid leave.' });
+  }
+});
+
+app.get('/api/admin/salary/export-xlsx', async (req, res) => {
+  try {
+    const token = req.query.token || getBearerToken(req);
+    if (!token) return res.status(401).json({ error: 'Authentication required.' });
+    const session = await queryOne('SELECT expires_at FROM sessions WHERE token = ?', [String(token)]);
+    if (!session || new Date(session.expires_at).getTime() < Date.now()) {
+      return res.status(401).json({ error: 'Session expired.' });
+    }
+    const now = new Date();
+    const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? String(req.query.month) : defaultMonth;
+    const data = await computeMonthlySalaries(month);
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    const excelRows = data.rows.map((r) => ({
+      Code: r.employee_code,
+      Name: r.name,
+      Mobile: r.mobile,
+      'Monthly Salary (₹)': r.monthly_salary,
+      'Shift Hours': r.shift_hours,
+      'Weekly Off': r.week_off_day >= 0 ? dayNames[r.week_off_day] : 'None',
+      'Per Day (₹)': r.per_day_salary,
+      'Per Hour (₹)': r.per_hour_rate,
+      'Present Days': r.present_days,
+      'Absent Days': r.absent_days,
+      'Paid Leaves': r.paid_leave_days,
+      'Holiday Worked (Double)': r.holiday_worked_days,
+      'Sandwich Cancelled': r.sandwiched_days,
+      'Hours Worked': fmtMinutesSimple(r.worked_minutes) || '0m',
+      'Gross Salary (₹)': r.gross_salary,
+      'Advance Due (₹)': r.advance_due,
+      'Net Payable (₹)': r.net_payable,
+    }));
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(excelRows);
+    XLSX.utils.book_append_sheet(wb, ws, 'Monthly Salary');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="salary_${month}.xlsx"`);
+    res.send(buf);
+  } catch (err) {
+    console.error('Salary export error:', err);
+    res.status(500).json({ error: 'Failed to export salary sheet.' });
+  }
+});
+
 // ================= ADMIN EMPLOYEES CRUD =================
 
 app.get('/api/admin/employees', requireAdmin, async (req, res) => {

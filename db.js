@@ -108,6 +108,9 @@ async function initDb() {
         mobile TEXT UNIQUE NOT NULL,
         department TEXT DEFAULT 'General',
         pin TEXT DEFAULT '',
+        monthly_salary DOUBLE PRECISION DEFAULT 0,
+        shift_hours DOUBLE PRECISION DEFAULT 8,
+        week_off_day INTEGER DEFAULT -1,
         active INTEGER DEFAULT 1,
         created_at TEXT NOT NULL
       );
@@ -147,11 +150,32 @@ async function initDb() {
         created_at TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS paid_leaves (
+        id SERIAL PRIMARY KEY,
+        employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+        date TEXT NOT NULL,
+        note TEXT DEFAULT '',
+        created_at TEXT NOT NULL,
+        UNIQUE(employee_id, date)
+      );
+
       CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance(date);
       CREATE INDEX IF NOT EXISTS idx_attendance_created ON attendance(created_at);
       CREATE INDEX IF NOT EXISTS idx_attendance_employee ON attendance(employee_id);
       CREATE INDEX IF NOT EXISTS idx_advances_employee ON advances(employee_id);
     `);
+
+    // Safe column migrations for existing PostgreSQL (Supabase) databases
+    const pgAlters = [
+      'ALTER TABLE employees ADD COLUMN IF NOT EXISTS monthly_salary DOUBLE PRECISION DEFAULT 0',
+      'ALTER TABLE employees ADD COLUMN IF NOT EXISTS shift_hours DOUBLE PRECISION DEFAULT 8',
+      'ALTER TABLE employees ADD COLUMN IF NOT EXISTS week_off_day INTEGER DEFAULT -1',
+    ];
+    for (const stmt of pgAlters) {
+      try {
+        await pool.query(stmt);
+      } catch (_) {}
+    }
   } else {
     sqliteDb.exec(`
       CREATE TABLE IF NOT EXISTS admins (
@@ -176,6 +200,9 @@ async function initDb() {
         mobile TEXT UNIQUE NOT NULL,
         department TEXT DEFAULT 'General',
         pin TEXT DEFAULT '',
+        monthly_salary REAL DEFAULT 0,
+        shift_hours REAL DEFAULT 8,
+        week_off_day INTEGER DEFAULT -1,
         active INTEGER DEFAULT 1,
         created_at TEXT NOT NULL
       );
@@ -217,16 +244,34 @@ async function initDb() {
         FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
       );
 
+      CREATE TABLE IF NOT EXISTS paid_leaves (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        employee_id INTEGER NOT NULL,
+        date TEXT NOT NULL,
+        note TEXT DEFAULT '',
+        created_at TEXT NOT NULL,
+        UNIQUE(employee_id, date),
+        FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
+      );
+
       CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance(date);
       CREATE INDEX IF NOT EXISTS idx_attendance_created ON attendance(created_at);
       CREATE INDEX IF NOT EXISTS idx_attendance_employee ON attendance(employee_id);
       CREATE INDEX IF NOT EXISTS idx_advances_employee ON advances(employee_id);
     `);
 
-    // Add photo_data column to existing local SQLite DB if missing
-    try {
-      sqliteDb.exec("ALTER TABLE attendance ADD COLUMN photo_data TEXT DEFAULT ''");
-    } catch (_) {}
+    // Add photo_data and salary columns to existing local SQLite DB if missing
+    const sqliteAlters = [
+      "ALTER TABLE attendance ADD COLUMN photo_data TEXT DEFAULT ''",
+      'ALTER TABLE employees ADD COLUMN monthly_salary REAL DEFAULT 0',
+      'ALTER TABLE employees ADD COLUMN shift_hours REAL DEFAULT 8',
+      'ALTER TABLE employees ADD COLUMN week_off_day INTEGER DEFAULT -1',
+    ];
+    for (const stmt of sqliteAlters) {
+      try {
+        sqliteDb.exec(stmt);
+      } catch (_) {}
+    }
   }
 
   const now = new Date().toISOString();

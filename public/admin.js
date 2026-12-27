@@ -299,13 +299,14 @@
     document.querySelectorAll('.tab-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === tab);
     });
-    ['logs', 'report', 'employees', 'advances', 'settings'].forEach((id) => {
+    ['logs', 'report', 'employees', 'advances', 'salary', 'settings'].forEach((id) => {
       document.getElementById(`tab-${id}`).classList.toggle('hidden', id !== tab);
     });
     if (tab === 'logs') loadAttendance();
     if (tab === 'report') populateReportEmployees();
     if (tab === 'employees') loadEmployees();
     if (tab === 'advances') loadAdvances();
+    if (tab === 'salary') loadSalaries();
     if (tab === 'settings') loadSettings();
   }
 
@@ -839,6 +840,220 @@
   photoModal.addEventListener('click', (e) => {
     if (e.target === photoModal) photoModal.classList.add('hidden');
   });
+
+  // Salary Calculator, Paid Weekly Off, Extra Paid Leaves & Sandwich Rule
+  const salaryMonthInput = document.getElementById('salaryMonthInput');
+  const loadSalaryBtn = document.getElementById('loadSalaryBtn');
+  const exportSalaryXlsxBtn = document.getElementById('exportSalaryXlsxBtn');
+  const salTotalGross = document.getElementById('salTotalGross');
+  const salTotalAdv = document.getElementById('salTotalAdv');
+  const salTotalNet = document.getElementById('salTotalNet');
+  const salaryTableBody = document.getElementById('salaryTableBody');
+
+  const salaryModal = document.getElementById('salaryModal');
+  const salaryModalTitle = document.getElementById('salaryModalTitle');
+  const closeSalaryModal = document.getElementById('closeSalaryModal');
+  const cancelSalaryModal = document.getElementById('cancelSalaryModal');
+  const salaryConfigForm = document.getElementById('salaryConfigForm');
+  const salEmpId = document.getElementById('salEmpId');
+  const salMonthlyInput = document.getElementById('salMonthlyInput');
+  const salShiftHours = document.getElementById('salShiftHours');
+  const salWeekOff = document.getElementById('salWeekOff');
+  const plDateInput = document.getElementById('plDateInput');
+  const plNoteInput = document.getElementById('plNoteInput');
+  const addPaidLeaveBtn = document.getElementById('addPaidLeaveBtn');
+  const paidLeavesList = document.getElementById('paidLeavesList');
+
+  const WEEK_DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  let lastSalaryRows = [];
+
+  if (salaryMonthInput && !salaryMonthInput.value) {
+    const d = new Date();
+    salaryMonthInput.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  async function loadSalaries() {
+    try {
+      const month = salaryMonthInput ? salaryMonthInput.value : '';
+      const res = await apiFetch(`/api/admin/salary?month=${encodeURIComponent(month)}`);
+      const data = await res.json();
+      if (!res.ok) {
+        window.showToast(data.error || 'Could not calculate salaries.', 'error');
+        return;
+      }
+      lastSalaryRows = data.rows || [];
+      if (salTotalGross) salTotalGross.textContent = fmtINR(data.summary.total_gross);
+      if (salTotalAdv) salTotalAdv.textContent = fmtINR(data.summary.total_advance_due);
+      if (salTotalNet) salTotalNet.textContent = fmtINR(data.summary.total_net_payable);
+
+      if (!salaryTableBody) return;
+      if (lastSalaryRows.length === 0) {
+        salaryTableBody.innerHTML = '<tr><td colspan="9" class="empty-state">No employees found.</td></tr>';
+        return;
+      }
+
+      salaryTableBody.innerHTML = lastSalaryRows
+        .map((r) => {
+          const offLabel = r.week_off_day >= 0 ? WEEK_DAY_LABELS[r.week_off_day] : 'None';
+          const extraCnt = (r.paid_leaves_list || []).length;
+          const offHtml = `${offLabel}${extraCnt > 0 ? `<div style="font-size:0.72rem;color:var(--primary);">+${extraCnt} extra</div>` : ''}`;
+          const sandwichNote = r.sandwiched_days > 0 ? `<div style="font-size:0.7rem;color:var(--danger);font-weight:600;">${r.sandwiched_days} sandwich</div>` : '';
+          const doubleNote = r.holiday_worked_days > 0 ? `<div style="font-size:0.7rem;color:var(--success);font-weight:600;">${r.holiday_worked_days} double</div>` : '';
+          const netColor = r.net_payable < 0 ? 'var(--danger)' : 'var(--success)';
+
+          return `
+            <tr>
+              <td>
+                <div style="font-weight:600;">${escapeHtml(r.name)}</div>
+                <div style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(r.employee_code)}</div>
+              </td>
+              <td>
+                <div style="font-weight:600;">${fmtINR(r.monthly_salary)}</div>
+                <div style="font-size:0.72rem;color:var(--text-muted);">${r.shift_hours}h/day • ₹${r.per_hour_rate}/hr</div>
+              </td>
+              <td>${offHtml}</td>
+              <td>
+                <span style="color:var(--success);font-weight:600;">${r.present_days}P</span> /
+                <span style="color:var(--danger);font-weight:600;">${r.absent_days}A</span> /
+                <span style="color:var(--primary);font-weight:600;">${r.paid_leave_days}L</span>
+                ${doubleNote}${sandwichNote}
+              </td>
+              <td style="font-weight:600;">${fmtDuration(r.worked_minutes)}</td>
+              <td style="font-weight:700;color:var(--primary);">${fmtINR(r.gross_salary)}</td>
+              <td style="font-weight:600;color:${r.advance_due > 0 ? 'var(--danger)' : 'var(--text-muted)'};">${fmtINR(r.advance_due)}</td>
+              <td style="font-weight:700;color:${netColor};">${fmtINR(r.net_payable)}</td>
+              <td>
+                <button type="button" class="btn btn-outline btn-sm" data-edit-sal="${r.employee_id}">Set / Leave</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      salaryTableBody.querySelectorAll('[data-edit-sal]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const row = lastSalaryRows.find((x) => x.employee_id === Number(btn.dataset.editSal));
+          if (row) openSalaryModal(row);
+        });
+      });
+
+      // Refresh open modal paid leaves list if currently open
+      if (salaryModal && !salaryModal.classList.contains('hidden') && salEmpId.value) {
+        const cur = lastSalaryRows.find((x) => x.employee_id === Number(salEmpId.value));
+        if (cur) renderPaidLeavesList(cur);
+      }
+    } catch (_) {
+      window.showToast('Error loading salary sheet.', 'error');
+    }
+  }
+
+  function renderPaidLeavesList(row) {
+    if (!paidLeavesList) return;
+    const list = row.paid_leaves_list || [];
+    if (list.length === 0) {
+      paidLeavesList.innerHTML = 'No extra paid leave dates for this month.';
+      return;
+    }
+    paidLeavesList.innerHTML = list
+      .map(
+        (l) => `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;background:var(--surface-subtle);">
+          <span><strong>${escapeHtml(l.date)}</strong> — ${escapeHtml(l.note || 'Paid Leave')}</span>
+          <button type="button" class="btn btn-danger btn-sm" style="padding:2px 8px;font-size:0.72rem;" data-del-pl="${l.id}">Remove</button>
+        </div>`
+      )
+      .join('');
+    paidLeavesList.querySelectorAll('[data-del-pl]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          const res = await apiFetch(`/api/admin/paid-leaves/${btn.dataset.delPl}`, { method: 'DELETE' });
+          const d = await res.json();
+          if (res.ok) {
+            window.showToast(d.message, 'success');
+            loadSalaries();
+          } else {
+            window.showToast(d.error || 'Failed to remove.', 'error');
+          }
+        } catch (_) {}
+      });
+    });
+  }
+
+  function openSalaryModal(row) {
+    salaryModalTitle.textContent = `Salary & Paid Leave — ${row.name}`;
+    salEmpId.value = row.employee_id;
+    salMonthlyInput.value = row.monthly_salary || 0;
+    salShiftHours.value = row.shift_hours || 8;
+    salWeekOff.value = String(row.week_off_day ?? -1);
+    plDateInput.value = '';
+    plNoteInput.value = '';
+    renderPaidLeavesList(row);
+    salaryModal.classList.remove('hidden');
+  }
+  function hideSalaryModal() {
+    if (salaryModal) salaryModal.classList.add('hidden');
+  }
+  if (closeSalaryModal) closeSalaryModal.addEventListener('click', hideSalaryModal);
+  if (cancelSalaryModal) cancelSalaryModal.addEventListener('click', hideSalaryModal);
+  if (loadSalaryBtn) loadSalaryBtn.addEventListener('click', loadSalaries);
+  if (exportSalaryXlsxBtn) {
+    exportSalaryXlsxBtn.addEventListener('click', () => {
+      const month = salaryMonthInput ? salaryMonthInput.value : '';
+      const token = encodeURIComponent(getToken());
+      const a = document.createElement('a');
+      a.href = `/api/admin/salary/export-xlsx?month=${encodeURIComponent(month)}&token=${token}`;
+      a.click();
+      window.showToast('Downloading Salary Excel (.xlsx)...', 'success');
+    });
+  }
+  if (salaryConfigForm) {
+    salaryConfigForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const res = await apiFetch(`/api/admin/salary/config/${salEmpId.value}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            monthly_salary: Number(salMonthlyInput.value) || 0,
+            shift_hours: Number(salShiftHours.value) || 8,
+            week_off_day: parseInt(salWeekOff.value, 10),
+          }),
+        });
+        const d = await res.json();
+        if (res.ok) {
+          window.showToast(d.message, 'success');
+          loadSalaries();
+        } else {
+          window.showToast(d.error || 'Save failed.', 'error');
+        }
+      } catch (_) {}
+    });
+  }
+  if (addPaidLeaveBtn) {
+    addPaidLeaveBtn.addEventListener('click', async () => {
+      if (!plDateInput.value) {
+        return window.showToast('Please pick a paid leave date first.', 'error');
+      }
+      try {
+        const res = await apiFetch('/api/admin/paid-leaves', {
+          method: 'POST',
+          body: JSON.stringify({
+            employee_id: Number(salEmpId.value),
+            date: plDateInput.value,
+            note: plNoteInput.value.trim(),
+          }),
+        });
+        const d = await res.json();
+        if (res.ok) {
+          window.showToast(d.message, 'success');
+          plDateInput.value = '';
+          plNoteInput.value = '';
+          loadSalaries();
+        } else {
+          window.showToast(d.error || 'Could not add paid leave.', 'error');
+        }
+      } catch (_) {}
+    });
+  }
 
   // Advances / Dues Management
   const advGrandTotal = document.getElementById('advGrandTotal');
