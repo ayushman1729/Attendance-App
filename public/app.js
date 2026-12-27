@@ -183,13 +183,26 @@ async function loadMyHistory(mobile) {
             month: 'short',
             weekday: 'short',
           });
-          const sessNote = d.session_count > 1 ? `<div style="font-size:0.72rem;color:var(--primary);font-weight:600;">${d.session_count} sessions</div>` : '';
+          const sessionsHtml =
+            d.sessions && d.sessions.length > 0
+              ? `<div style="margin-top:4px;display:flex;flex-direction:column;gap:2px;">` +
+                d.sessions
+                  .map(
+                    (s, idx) =>
+                      `<div style="font-size:0.72rem;color:var(--text-muted);white-space:nowrap;">` +
+                      `<strong style="color:var(--primary);">S${idx + 1}:</strong> ${formatTimeShort(s.check_in)} &rarr; ${
+                        s.check_out ? `${formatTimeShort(s.check_out)} (${formatDuration(s.duration_minutes)})` : '<span style="color:var(--success);">Active</span>'
+                      }</div>`
+                  )
+                  .join('') +
+                `</div>`
+              : '';
           return `
             <tr>
-              <td style="font-weight:600;">${dateLabel}${sessNote}</td>
-              <td style="color:var(--success);font-weight:600;">${formatTimeShort(d.check_in)}</td>
-              <td style="color:var(--warning);font-weight:600;">${formatTimeShort(d.check_out)}</td>
-              <td>${formatDuration(d.duration_minutes)}</td>
+              <td style="font-weight:600;vertical-align:top;">${dateLabel}${sessionsHtml}</td>
+              <td style="color:var(--success);font-weight:600;vertical-align:top;">${formatTimeShort(d.check_in)}</td>
+              <td style="color:var(--warning);font-weight:600;vertical-align:top;">${formatTimeShort(d.check_out)}</td>
+              <td style="font-weight:700;vertical-align:top;">${formatDuration(d.duration_minutes)}</td>
             </tr>
           `;
         })

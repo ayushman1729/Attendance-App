@@ -653,6 +653,7 @@ app.get('/api/admin/report', requireAdmin, async (req, res) => {
       let firstIn = null;
       let lastOut = null;
       let sessionCount = 0;
+      let sessionsList = [];
       if (scans && scans.length > 0) {
         status = 'PRESENT';
         presentDays++;
@@ -661,6 +662,7 @@ app.get('/api/admin/report', requireAdmin, async (req, res) => {
         lastOut = paired.last_out;
         durationMinutes = paired.total_minutes;
         sessionCount = paired.session_count;
+        sessionsList = paired.sessions;
         if (durationMinutes !== null) totalMinutes += durationMinutes;
       } else if (!isFuture) {
         status = 'ABSENT';
@@ -675,6 +677,7 @@ app.get('/api/admin/report', requireAdmin, async (req, res) => {
         check_out: lastOut,
         duration_minutes: durationMinutes,
         session_count: sessionCount,
+        sessions: sessionsList,
         scan_count: scans ? scans.length : 0,
       });
     }

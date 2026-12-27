@@ -436,14 +436,28 @@
           let badge = '<span class="pill" style="background:var(--bg);color:var(--text-muted);">Upcoming</span>';
           if (d.status === 'PRESENT') badge = '<span class="pill pill-success">Present</span>';
           if (d.status === 'ABSENT') badge = '<span class="pill pill-danger">Absent</span>';
+          const sessionsHtml =
+            d.sessions && d.sessions.length > 0
+              ? `<div style="margin-top:4px;display:flex;flex-direction:column;gap:2px;">` +
+                d.sessions
+                  .map(
+                    (s, idx) =>
+                      `<div style="font-size:0.72rem;color:var(--text-muted);white-space:nowrap;">` +
+                      `<strong style="color:var(--primary);">S${idx + 1}:</strong> ${fmtTime(s.check_in)} &rarr; ${
+                        s.check_out ? `${fmtTime(s.check_out)} (${fmtDuration(s.duration_minutes)})` : '<span style="color:var(--success);">Active</span>'
+                      }</div>`
+                  )
+                  .join('') +
+                `</div>`
+              : '';
           return `
             <tr>
-              <td style="font-weight:600;">${d.date}${d.session_count > 1 ? `<div style="font-size:0.72rem;color:var(--primary);font-weight:600;">${d.session_count} sessions</div>` : ''}</td>
-              <td>${d.day_name}</td>
-              <td>${badge}</td>
-              <td style="color:var(--success);font-weight:600;">${fmtTime(d.check_in)}</td>
-              <td style="color:var(--warning);font-weight:600;">${fmtTime(d.check_out)}</td>
-              <td>${fmtDuration(d.duration_minutes)}</td>
+              <td style="font-weight:600;vertical-align:top;">${d.date}${sessionsHtml}</td>
+              <td style="vertical-align:top;">${d.day_name}</td>
+              <td style="vertical-align:top;">${badge}</td>
+              <td style="color:var(--success);font-weight:600;vertical-align:top;">${fmtTime(d.check_in)}</td>
+              <td style="color:var(--warning);font-weight:600;vertical-align:top;">${fmtTime(d.check_out)}</td>
+              <td style="font-weight:700;vertical-align:top;">${fmtDuration(d.duration_minutes)}</td>
             </tr>
           `;
         })
