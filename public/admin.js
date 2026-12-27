@@ -177,17 +177,37 @@
     if (reason) window.showToast(reason, 'info');
   }
 
-  function resetIdleTimer() {
+  let adminLastActivityAt = 0;
+
+  function checkAdminIdleExpired() {
+    if (adminToken && adminLastActivityAt && Date.now() - adminLastActivityAt >= IDLE_TIMEOUT_MS) {
+      adminLastActivityAt = 0;
+      forceAdminLogout('Session timed out after 15 minutes of inactivity. Please sign in again.');
+      return true;
+    }
+    return false;
+  }
+
+  function resetIdleTimer(isLogin) {
     if (!adminToken) return;
+    if (!isLogin && checkAdminIdleExpired()) return;
+    adminLastActivityAt = Date.now();
     clearIdleTimer();
     idleTimer = setTimeout(() => {
+      adminLastActivityAt = 0;
       forceAdminLogout('Session timed out after 15 minutes of inactivity. Please sign in again.');
     }, IDLE_TIMEOUT_MS);
   }
 
   ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'].forEach((evt) => {
-    document.addEventListener(evt, resetIdleTimer, { passive: true });
+    document.addEventListener(evt, () => resetIdleTimer(false), { passive: true });
   });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) checkAdminIdleExpired();
+  });
+
+  setInterval(checkAdminIdleExpired, 30000);
 
   // Immediately clear any legacy stored admin token on page load (keep username only)
   try {
@@ -237,7 +257,7 @@
     adminLoginWrapper.classList.add('hidden');
     adminDashboard.classList.remove('hidden');
     if (username) adminWelcome.textContent = `Signed in as ${username}`;
-    resetIdleTimer();
+    resetIdleTimer(true);
     refreshAll();
   }
 

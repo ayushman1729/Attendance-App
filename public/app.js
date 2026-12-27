@@ -414,7 +414,7 @@ async function lookupEmployee(rawMobile) {
     } catch (_) {}
     loadMyHistory(data.employee.mobile);
     loadMyAdvances(data.employee.mobile);
-    if (typeof resetEmpIdleTimer === 'function') resetEmpIdleTimer();
+    if (typeof resetEmpIdleTimer === 'function') resetEmpIdleTimer(true);
   } catch (err) {
     empError.textContent = 'Network error while checking mobile number.';
     empError.classList.remove('hidden');
@@ -859,15 +859,21 @@ document.querySelectorAll('[data-toggle-pwd]').forEach((btn) => {
   });
 });
 
-// 15-minute inactivity auto-logout for employees (clears PIN, session, and cached GPS)
+// 15-minute inactivity auto-logout for employees (wall-clock safe even on locked phones / background tabs)
 const EMP_IDLE_MS = 15 * 60 * 1000;
 let empIdleTimer = null;
+let empLastActivityAt = 0;
 
 function clearEmployeeSessionOnIdle() {
   if (!state.employee) return;
   state.employee = null;
   state.location = null;
   state.photoData = null;
+  empLastActivityAt = 0;
+  if (empIdleTimer) {
+    clearTimeout(empIdleTimer);
+    empIdleTimer = null;
+  }
   stopCamera();
   if (pinInput) pinInput.value = '';
   empPreview.classList.add('hidden');
@@ -882,16 +888,31 @@ function clearEmployeeSessionOnIdle() {
   window.showToast('Logged out after 15 minutes of inactivity. Please log in again.', 'error');
 }
 
-function resetEmpIdleTimer() {
-  if (empIdleTimer) clearTimeout(empIdleTimer);
-  if (state.employee) {
-    empIdleTimer = setTimeout(clearEmployeeSessionOnIdle, EMP_IDLE_MS);
+function checkEmpIdleExpired() {
+  if (state.employee && empLastActivityAt && Date.now() - empLastActivityAt >= EMP_IDLE_MS) {
+    clearEmployeeSessionOnIdle();
+    return true;
   }
+  return false;
+}
+
+function resetEmpIdleTimer(isLogin) {
+  if (!state.employee) return;
+  if (!isLogin && checkEmpIdleExpired()) return;
+  empLastActivityAt = Date.now();
+  if (empIdleTimer) clearTimeout(empIdleTimer);
+  empIdleTimer = setTimeout(clearEmployeeSessionOnIdle, EMP_IDLE_MS);
 }
 
 ['click', 'keydown', 'touchstart', 'scroll'].forEach((evt) => {
-  window.addEventListener(evt, resetEmpIdleTimer, { passive: true });
+  window.addEventListener(evt, () => resetEmpIdleTimer(false), { passive: true });
 });
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) checkEmpIdleExpired();
+});
+
+setInterval(checkEmpIdleExpired, 30000);
 
 // Initialize on load (prefill ONLY saved mobile number; require PIN again on refresh)
 loadPublicConfig().then(() => {
