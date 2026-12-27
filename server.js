@@ -893,25 +893,44 @@ app.post('/api/admin/attendance/manual-checkout', requireAdmin, async (req, res)
     }
 
     const dayScans = await queryAll(
-      'SELECT type, created_at FROM attendance WHERE employee_id = ? AND date = ? ORDER BY created_at DESC LIMIT 1',
+      'SELECT id, type, created_at FROM attendance WHERE employee_id = ? AND date = ? ORDER BY created_at ASC',
       [employeeId, date]
     );
-    const lastScan = dayScans[0] || null;
-    if (!lastScan || lastScan.type !== 'IN') {
-      return res.status(400).json({ error: 'No open Check-In session found on this date.' });
+    if (dayScans.length === 0) {
+      return res.status(400).json({ error: 'No attendance record found on this date.' });
     }
+    const lastScan = dayScans[dayScans.length - 1];
 
     // Parse HH:MM in IST (+05:30)
     const outDate = new Date(`${date}T${time}:00+05:30`);
     if (Number.isNaN(outDate.getTime())) {
       return res.status(400).json({ error: 'Invalid Check-Out time.' });
     }
+
+    const outIso = outDate.toISOString();
+
+    if (lastScan.type === 'OUT') {
+      // Edit existing last Check-Out (validate it stays after the previous IN scan)
+      const prevIn = [...dayScans].reverse().find((s) => s.type === 'IN');
+      if (prevIn && outDate.getTime() <= new Date(prevIn.created_at).getTime()) {
+        return res.status(400).json({ error: 'Check-Out time must be after the Check-In time.' });
+      }
+      await execute(
+        'UPDATE attendance SET created_at = ?, note = ? WHERE id = ?',
+        [outIso, note, lastScan.id]
+      );
+      return res.json({
+        message: `Check-Out time updated for ${emp.name} on ${date} to ${time}.`,
+        id: lastScan.id,
+      });
+    }
+
+    // Add missing Check-Out after open IN scan
     if (outDate.getTime() <= new Date(lastScan.created_at).getTime()) {
       return res.status(400).json({ error: 'Check-Out time must be after the Check-In time.' });
     }
 
     const settings = await getSettings();
-    const outIso = outDate.toISOString();
     const newId = await insertAndGetId(
       `INSERT INTO attendance
        (employee_id, employee_name, mobile, type, photo_filename, photo_data, latitude, longitude, accuracy, distance_meters, status, note, date, created_at)

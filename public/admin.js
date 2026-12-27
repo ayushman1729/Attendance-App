@@ -459,9 +459,12 @@
             : hasOpen
               ? openTag
               : `<span style="color:var(--warning);font-weight:600;white-space:nowrap;">${fmtTime(d.check_out)}</span>`;
+          const prefillTime = d.check_out
+            ? new Date(d.check_out).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })
+            : '18:00';
           const manualBtn =
-            hasOpen
-              ? `<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-manual-out="${d.date}" data-emp-id="${data.employee.id}" data-emp-name="${escapeHtml(data.employee.name)}">+ Mark Out</button></div>`
+            d.status === 'PRESENT'
+              ? `<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-manual-out="${d.date}" data-emp-id="${data.employee.id}" data-emp-name="${escapeHtml(data.employee.name)}" data-out-time="${prefillTime}" data-mode="${hasOpen ? 'add' : 'edit'}">${hasOpen ? '+ Mark Out' : 'Edit Out'}</button></div>`
               : '';
           const totalCol = multi
             ? sessions
@@ -495,7 +498,7 @@
 
       reportTableBody.querySelectorAll('[data-manual-out]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          openManualOutModal(btn.dataset.empId, btn.dataset.empName, btn.dataset.manualOut);
+          openManualOutModal(btn.dataset.empId, btn.dataset.empName, btn.dataset.manualOut, btn.dataset.outTime, btn.dataset.mode);
         });
       });
     } catch (_) {
@@ -788,11 +791,14 @@
   const manualOutPassword = document.getElementById('manualOutPassword');
   const manualOutError = document.getElementById('manualOutError');
 
-  function openManualOutModal(empId, empName, date) {
+  function openManualOutModal(empId, empName, date, outTime = '18:00', mode = 'add') {
     manualOutEmpId.value = empId;
     manualOutDate.value = date;
-    manualOutText.innerHTML = `Set Check-Out time for <strong>${escapeHtml(empName)}</strong> on <strong>${escapeHtml(date)}</strong> (replaces 4h Missed auto-credit).`;
-    manualOutTime.value = '18:00';
+    manualOutText.innerHTML =
+      mode === 'edit'
+        ? `Edit Check-Out time for <strong>${escapeHtml(empName)}</strong> on <strong>${escapeHtml(date)}</strong> (24-hour format, e.g. 18:00 = 6:00 PM).`
+        : `Set Check-Out time for <strong>${escapeHtml(empName)}</strong> on <strong>${escapeHtml(date)}</strong> (replaces 4h Missed auto-credit; 18:00 = 6:00 PM).`;
+    manualOutTime.value = outTime || '18:00';
     manualOutNote.value = '';
     manualOutPassword.value = '';
     manualOutError.classList.add('hidden');
