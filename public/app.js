@@ -414,6 +414,7 @@ async function lookupEmployee(rawMobile) {
     } catch (_) {}
     loadMyHistory(data.employee.mobile);
     loadMyAdvances(data.employee.mobile);
+    if (typeof resetEmpIdleTimer === 'function') resetEmpIdleTimer();
   } catch (err) {
     empError.textContent = 'Network error while checking mobile number.';
     empError.classList.remove('hidden');
@@ -755,6 +756,36 @@ submitAttendanceBtn.addEventListener('click', async () => {
   }
 
   submitAttendanceBtn.disabled = true;
+  submitAttendanceBtn.textContent = 'Verifying GPS...';
+
+  // Always fetch fresh GPS right before submitting so stale office location cannot be reused from home
+  if (navigator.geolocation) {
+    try {
+      const freshPos = await new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,
+          timeout: 12000,
+          maximumAge: 0,
+        });
+      });
+      evaluateLocation(freshPos.coords.latitude, freshPos.coords.longitude, freshPos.coords.accuracy);
+      if (state.config && state.location.distance > state.config.allowed_radius_meters) {
+        window.showToast(
+          `Too far from ${state.config.office_name} (${state.location.distance}m away). Attendance blocked!`,
+          'error'
+        );
+        submitAttendanceBtn.disabled = false;
+        submitAttendanceBtn.textContent = state.type === 'OUT' ? 'Submit Check-Out' : 'Submit Check-In';
+        return;
+      }
+    } catch (_) {
+      window.showToast('Unable to verify live GPS location. Please enable GPS and try again.', 'error');
+      submitAttendanceBtn.disabled = false;
+      submitAttendanceBtn.textContent = state.type === 'OUT' ? 'Submit Check-Out' : 'Submit Check-In';
+      return;
+    }
+  }
+
   submitAttendanceBtn.textContent = 'Submitting...';
 
   try {
@@ -826,6 +857,40 @@ document.querySelectorAll('[data-toggle-pwd]').forEach((btn) => {
       eyeOff.classList.toggle('hidden', !isHidden);
     }
   });
+});
+
+// 15-minute inactivity auto-logout for employees (clears PIN, session, and cached GPS)
+const EMP_IDLE_MS = 15 * 60 * 1000;
+let empIdleTimer = null;
+
+function clearEmployeeSessionOnIdle() {
+  if (!state.employee) return;
+  state.employee = null;
+  state.location = null;
+  state.photoData = null;
+  stopCamera();
+  if (pinInput) pinInput.value = '';
+  empPreview.classList.add('hidden');
+  empError.classList.add('hidden');
+  if (myHistoryCard) myHistoryCard.classList.add('hidden');
+  if (myAdvancePanel) myAdvancePanel.classList.add('hidden');
+  if (empDueBadge) empDueBadge.textContent = '₹0';
+  locationBox.classList.remove('ok', 'bad');
+  locationStatus.textContent = 'Session expired';
+  locationDetail.textContent = 'Please log in again and refresh GPS.';
+  submitMessage.innerHTML = '';
+  window.showToast('Logged out after 15 minutes of inactivity. Please log in again.', 'error');
+}
+
+function resetEmpIdleTimer() {
+  if (empIdleTimer) clearTimeout(empIdleTimer);
+  if (state.employee) {
+    empIdleTimer = setTimeout(clearEmployeeSessionOnIdle, EMP_IDLE_MS);
+  }
+}
+
+['click', 'keydown', 'touchstart', 'scroll'].forEach((evt) => {
+  window.addEventListener(evt, resetEmpIdleTimer, { passive: true });
 });
 
 // Initialize on load (prefill ONLY saved mobile number; require PIN again on refresh)

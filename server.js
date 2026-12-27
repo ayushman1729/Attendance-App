@@ -271,7 +271,7 @@ app.get('/api/employees/history/:mobile', async (req, res) => {
           const nextDate = addDaysIso(date, 1);
           const prevAbsent = prevDate <= todayStr && !(byDate[prevDate] && byDate[prevDate].length > 0);
           const nextAbsent = nextDate <= todayStr && !(byDate[nextDate] && byDate[nextDate].length > 0);
-          const isSandwiched = (prevAbsent && nextAbsent) || (prevAbsent && nextDate > todayStr);
+          const isSandwiched = prevAbsent || nextAbsent;
           if (isSandwiched) holidayStatus = 'SANDWICH';
           else if (scans.length > 0) holidayStatus = 'HOLIDAY_WORKED';
           else holidayStatus = 'PAID_LEAVE';
@@ -1292,7 +1292,7 @@ async function computeMonthlySalaries(month) {
           const nextDate = addDaysIso(dateStr, 1);
           const prevAbsent = prevDate <= todayStr && !(empAtt[prevDate] && empAtt[prevDate].length > 0);
           const nextAbsent = nextDate <= todayStr && !(empAtt[nextDate] && empAtt[nextDate].length > 0);
-          const isSandwiched = (prevAbsent && nextAbsent) || (prevAbsent && nextDate > todayStr);
+          const isSandwiched = prevAbsent || nextAbsent;
 
           paidLeaveDays++;
           if (isSandwiched) {
