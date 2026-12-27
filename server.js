@@ -1229,9 +1229,9 @@ async function computeMonthlySalaries(month) {
           const nextAbsent = nextDate <= todayStr && !(empAtt[nextDate] && empAtt[nextDate].length > 0);
           const isSandwiched = (prevAbsent && nextAbsent) || (prevAbsent && nextDate > todayStr);
 
+          paidLeaveDays++;
           if (isSandwiched) {
             sandwichedDays++;
-            absentDays++;
             if (hasWorked) {
               dayStatus = 'SANDWICH_WORKED';
               dayPay = (dayMins / 60) * perHourRate;
@@ -1240,13 +1240,12 @@ async function computeMonthlySalaries(month) {
               dayStatus = 'SANDWICH';
             }
           } else {
-            paidLeaveDays++;
             dayPay = perDaySalary;
             if (hasWorked) {
               holidayWorkedDays++;
               dayStatus = 'HOLIDAY_WORKED';
               dayPay += (dayMins / 60) * perHourRate;
-              dayOtMins = dayMins; // entire shift on holiday is extra
+              dayOtMins = dayMins;
             } else {
               dayStatus = 'PAID_LEAVE';
             }
