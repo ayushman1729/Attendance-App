@@ -417,15 +417,16 @@
           if (d.status === 'PRESENT') badge = '<span class="pill pill-success">Present</span>';
           if (d.status === 'ABSENT') badge = '<span class="pill pill-danger">Absent</span>';
           const sessions = d.sessions && d.sessions.length > 0 ? d.sessions : [];
-          const inCol = sessions.length
+          const multi = sessions.length > 1;
+          const inCol = multi
             ? sessions
                 .map(
                   (s, idx) =>
                     `<div style="white-space:nowrap;line-height:1.6;"><span style="color:var(--text-muted);font-size:0.72rem;font-weight:700;">S${idx + 1}:</span> <span style="color:var(--success);font-weight:600;">${fmtTime(s.check_in)}</span></div>`
                 )
                 .join('')
-            : `<span style="color:var(--success);font-weight:600;">${fmtTime(d.check_in)}</span>`;
-          const outCol = sessions.length
+            : `<span style="color:var(--success);font-weight:600;white-space:nowrap;">${fmtTime(d.check_in)}</span>`;
+          const outCol = multi
             ? sessions
                 .map(
                   (s, idx) =>
@@ -436,8 +437,8 @@
                     }</div>`
                 )
                 .join('')
-            : `<span style="color:var(--warning);font-weight:600;">${fmtTime(d.check_out)}</span>`;
-          const totalCol = sessions.length
+            : `<span style="color:var(--warning);font-weight:600;white-space:nowrap;">${fmtTime(d.check_out)}</span>`;
+          const totalCol = multi
             ? sessions
                 .map(
                   (s) =>
@@ -447,7 +448,7 @@
                 )
                 .join('') +
               `<div style="margin-top:4px;padding-top:4px;border-top:1px solid var(--border);font-weight:700;color:var(--primary);white-space:nowrap;">${fmtDuration(d.duration_minutes)} total</div>`
-            : `<span style="font-weight:700;">${fmtDuration(d.duration_minutes)}</span>`;
+            : `<span style="font-weight:700;white-space:nowrap;">${fmtDuration(d.duration_minutes)}</span>`;
           return `
             <tr>
               <td style="font-weight:600;vertical-align:top;white-space:nowrap;">${d.date}</td>
