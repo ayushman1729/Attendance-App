@@ -863,7 +863,7 @@ function fmtMinutesSimple(mins) {
   if (mins === null || mins === undefined) return '';
   const h = Math.floor(mins / 60);
   const m = mins % 60;
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  return h > 0 ? `${h} hr ${m} min` : `${m} min`;
 }
 
 function fmtTimeIST(iso) {
