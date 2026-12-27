@@ -157,6 +157,17 @@ function pairSessions(scans, dateStr, todayStr) {
 
   for (const s of scans) {
     if (s.type === 'IN') {
+      if (openIn) {
+        // Preserve any previous unclosed IN instead of silently dropping it
+        const isPast = Boolean(dateStr && todayStr && dateStr < todayStr);
+        if (isPast) {
+          hasMissedOut = true;
+          totalMinutes += MISSED_OUT_MINUTES;
+          sessions.push({ check_in: openIn, check_out: null, duration_minutes: MISSED_OUT_MINUTES, missed_out: true });
+        } else {
+          sessions.push({ check_in: openIn, check_out: null, duration_minutes: null, missed_out: false });
+        }
+      }
       openIn = s.created_at || s.time;
     } else if (s.type === 'OUT' && openIn) {
       const outTime = s.created_at || s.time;
@@ -215,7 +226,7 @@ app.get('/api/employees/history/:mobile', async (req, res) => {
     }
 
     const records = await queryAll(
-      'SELECT id, type, date, created_at, distance_meters, note FROM attendance WHERE employee_id = ? ORDER BY created_at ASC',
+      'SELECT id, type, date, created_at, distance_meters, note FROM attendance WHERE employee_id = ? ORDER BY date ASC, created_at ASC, id ASC',
       [emp.id]
     );
     const extraLeaves = await queryAll(
