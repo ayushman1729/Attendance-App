@@ -579,7 +579,8 @@ async function startCamera() {
 
 function capturePhoto() {
   if (!cameraVideo.videoWidth) return;
-  const maxW = 640;
+  // Compact selfie compression (~10-25 KB per photo) to save Supabase storage
+  const maxW = 400;
   const scale = Math.min(1, maxW / cameraVideo.videoWidth);
   cameraCanvas.width = Math.round(cameraVideo.videoWidth * scale);
   cameraCanvas.height = Math.round(cameraVideo.videoHeight * scale);
@@ -589,7 +590,12 @@ function capturePhoto() {
   ctx.scale(-1, 1);
   ctx.drawImage(cameraVideo, 0, 0, cameraCanvas.width, cameraCanvas.height);
 
-  state.photoData = cameraCanvas.toDataURL('image/jpeg', 0.8);
+  // Start at 0.6 JPEG quality; drop to 0.45 if still above ~25 KB raw
+  let dataUrl = cameraCanvas.toDataURL('image/jpeg', 0.6);
+  if (dataUrl.length > 36000) {
+    dataUrl = cameraCanvas.toDataURL('image/jpeg', 0.45);
+  }
+  state.photoData = dataUrl;
   photoPreview.src = state.photoData;
   photoPreview.classList.remove('hidden');
   cameraVideo.classList.add('hidden');
