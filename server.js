@@ -968,6 +968,9 @@ app.post('/api/admin/attendance/manual-checkout', requireAdmin, async (req, res)
     if (Number.isNaN(outDate.getTime())) {
       return res.status(400).json({ error: 'Invalid Check-Out time.' });
     }
+    if (date === getTodayDateString() && outDate.getTime() > Date.now() + 60000) {
+      return res.status(400).json({ error: 'Check-Out time cannot be in the future for today.' });
+    }
 
     const outIso = outDate.toISOString();
 
