@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AttendFlow — Employee Attendance App</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Header -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon">AF</div>
+        <div>
+          <div class="brand-title">AttendFlow</div>
+          <div class="brand-sub">Selfie &amp; Geofenced Attendance</div>
+        </div>
+      </div>
+      <nav class="nav-switch" aria-label="Portal switch">
+        <button id="navEmployee" class="nav-btn active" type="button">Mark Attendance</button>
+        <button id="navAdmin" class="nav-btn" type="button">Admin Login</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ================= EMPLOYEE ATTENDANCE VIEW ================= -->
+    <section id="employeeView" class="employee-wrapper">
+      <div class="hero-card">
+        <div>
+          <div id="liveClock" class="hero-clock">--:--:--</div>
+          <div id="liveDate" class="hero-date">Loading date...</div>
+        </div>
+        <div class="hero-meta">
+          <span id="officeBadge" class="pill pill-glass">Office: Loading...</span>
+          <span id="retentionBadge" class="pill pill-glass">Data kept: 45 days</span>
+        </div>
+      </div>
+
+      <!-- Step 1: Employee Login (Mobile + PIN) -->
+      <div class="card">
+        <div class="step-header">
+          <div class="step-num">1</div>
+          <div class="step-title">Employee Login (Mobile &amp; PIN)</div>
+          <div class="step-hint">Shows your data only</div>
+        </div>
+        <div class="form-grid" style="margin-bottom:10px;">
+          <div class="field" style="margin-bottom:0;">
+            <label class="field-label" for="mobileInput">Mobile Number</label>
+            <input
+              id="mobileInput"
+              type="tel"
+              maxlength="10"
+              inputmode="numeric"
+              placeholder="10-digit mobile number"
+              autocomplete="off"
+            />
+          </div>
+          <div id="pinWrapper" class="field" style="margin-bottom:0;">
+            <label class="field-label" for="pinInput">PIN / Password</label>
+            <input
+              id="pinInput"
+              type="password"
+              maxlength="16"
+              inputmode="text"
+              placeholder="Enter PIN (demo: 1234)"
+              autocomplete="off"
+            />
+          </div>
+        </div>
+        <button id="lookupBtn" class="btn btn-primary" style="width:100%;" type="button">
+          Login &amp; Show My Data
+        </button>
+        <div class="demo-chips">
+          <span>Demo (PIN: <strong>1234</strong>):</span>
+          <button type="button" class="chip" data-mobile="9876543210">9876543210 (Rahul)</button>
+          <button type="button" class="chip" data-mobile="9876543211">9876543211 (Priya)</button>
+          <button type="button" class="chip" data-mobile="9876543212">9876543212 (Amit)</button>
+        </div>
+
+        <div id="empPreview" class="emp-preview hidden">
+          <div id="empAvatar" class="emp-avatar">R</div>
+          <div style="flex:1;">
+            <div id="empName" class="emp-info-name">Employee Name</div>
+            <div id="empMeta" class="emp-info-sub">EMP001 • Department</div>
+            <div id="empTodayStatus" class="emp-info-sub" style="margin-top:3px;font-weight:600;"></div>
+          </div>
+          <button id="empLogoutBtn" class="btn btn-outline btn-sm" type="button">Switch</button>
+        </div>
+
+        <div id="empError" class="emp-error hidden"></div>
+      </div>
+
+      <!-- Step 2: Location / Geofence -->
+      <div class="card">
+        <div class="step-header">
+          <div class="step-num">2</div>
+          <div class="step-title">Verify Location</div>
+          <div id="radiusHint" class="step-hint">Max 50m</div>
+        </div>
+        <div id="locationBox" class="location-box">
+          <div>
+            <div id="locationStatus" class="location-status">Location not checked yet</div>
+            <div id="locationDetail" class="location-detail">Allow GPS permission to verify office distance</div>
+          </div>
+          <button id="getLocationBtn" class="btn btn-outline btn-sm" type="button">Get Location</button>
+        </div>
+      </div>
+
+      <!-- Step 3: Camera Photo -->
+      <div class="card">
+        <div class="step-header">
+          <div class="step-num">3</div>
+          <div class="step-title">Blink to Click Selfie</div>
+          <div class="step-hint">Auto-capture</div>
+        </div>
+        <div class="camera-box">
+          <video id="cameraVideo" autoplay playsinline muted class="hidden"></video>
+          <img id="photoPreview" alt="Captured selfie preview" class="hidden" />
+          <div id="blinkBadge" class="hidden" style="position:absolute;top:10px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,0.82);color:#fff;padding:6px 14px;border-radius:999px;font-size:0.8rem;font-weight:600;white-space:nowrap;backdrop-filter:blur(4px);z-index:5;">
+            Initializing eye-blink detector...
+          </div>
+          <div id="cameraPlaceholder" class="camera-placeholder">
+            Click <strong>Open Camera</strong> — blink your eyes to auto-capture your selfie
+          </div>
+        </div>
+        <canvas id="cameraCanvas" class="hidden"></canvas>
+        <div class="camera-actions">
+          <button id="startCameraBtn" class="btn btn-primary" type="button">Open Camera</button>
+          <button id="captureBtn" class="btn btn-success hidden" type="button">Click Photo Manually</button>
+          <button id="retakeBtn" class="btn btn-outline hidden" type="button">Retake</button>
+        </div>
+        <div style="margin-top:8px;display:flex;align-items:center;gap:8px;font-size:0.8rem;color:var(--text-muted);">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+            <input id="blinkToggle" type="checkbox" checked style="width:auto;" />
+            Auto-capture photo when I blink (Liveness check)
+          </label>
+        </div>
+      </div>
+
+      <!-- Step 4: Submit Attendance -->
+      <div class="card">
+        <div class="step-header">
+          <div class="step-num">4</div>
+          <div class="step-title">Mark Attendance</div>
+        </div>
+        <div class="type-toggle">
+          <button id="typeInBtn" type="button" class="type-btn active-in">Check-In (IN)</button>
+          <button id="typeOutBtn" type="button" class="type-btn">Check-Out (OUT)</button>
+        </div>
+        <div class="field">
+          <label class="field-label" for="noteInput">Note (Optional)</label>
+          <input id="noteInput" type="text" maxlength="200" placeholder="e.g., On time, field visit..." />
+        </div>
+        <button id="submitAttendanceBtn" class="btn btn-primary btn-lg" type="button">
+          Submit Attendance
+        </button>
+        <div id="submitMessage" style="margin-top:12px;"></div>
+      </div>
+
+      <!-- Employee Personal Attendance History Card -->
+      <div id="myHistoryCard" class="card hidden">
+        <div class="step-header" style="margin-bottom:10px;">
+          <div class="step-num" style="background:var(--success-soft);color:var(--success);">&#128337;</div>
+          <div class="step-title">My Attendance History</div>
+          <div id="myHistoryMeta" class="step-hint">Last 45 days</div>
+        </div>
+        <div id="myHistorySummary" style="font-size:0.82rem;color:var(--text-muted);margin-bottom:10px;"></div>
+        <div class="table-wrap">
+          <table style="font-size:0.82rem;">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Check-In</th>
+                <th>Check-Out</th>
+                <th>Total</th>
+              </tr>
+            </thead>
+            <tbody id="myHistoryBody">
+              <tr><td colspan="4" class="empty-state" style="padding:18px;">No records yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ADMIN VIEW ================= -->
+    <section id="adminView" class="hidden">
+      <!-- Admin Login Card -->
+      <div id="adminLoginWrapper" class="login-wrapper">
+        <div class="login-card">
+          <h1 class="login-title">Admin Login</h1>
+          <p class="login-sub">Sign in to view attendance logs, photos, employees &amp; geofence settings.</p>
+          <form id="adminLoginForm">
+            <div class="field">
+              <label class="field-label" for="adminUsername">Username</label>
+              <input id="adminUsername" type="text" required placeholder="admin" autocomplete="username" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="adminPassword">Password</label>
+              <input id="adminPassword" type="password" required placeholder="Enter password" autocomplete="current-password" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg">Sign In</button>
+          </form>
+          <div id="loginError" class="emp-error hidden"></div>
+          <div class="login-hint">
+            Default demo login: <strong>admin</strong> / <strong>admin123</strong> (change it in Settings anytime).
+          </div>
+        </div>
+      </div>
+
+      <!-- Admin Dashboard -->
+      <div id="adminDashboard" class="hidden">
+        <div class="admin-header">
+          <div>
+            <h1 style="font-size:1.35rem;font-weight:700;">Admin Dashboard</h1>
+            <div id="adminWelcome" style="font-size:0.84rem;color:var(--text-muted);">Signed in as admin</div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button id="refreshAdminBtn" class="btn btn-outline btn-sm" type="button">Refresh</button>
+            <button id="logoutBtn" class="btn btn-danger btn-sm" type="button">Logout</button>
+          </div>
+        </div>
+
+        <!-- KPIs -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Active Employees</div>
+            <div id="kpiEmployees" class="kpi-value">0</div>
+            <div class="kpi-sub">Registered staff</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Present Today</div>
+            <div id="kpiPresent" class="kpi-value" style="color:var(--success);">0</div>
+            <div id="kpiScans" class="kpi-sub">0 total scans today</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Absent Today</div>
+            <div id="kpiAbsent" class="kpi-value" style="color:var(--danger);">0</div>
+            <div class="kpi-sub">No Check-In today</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Saved Records</div>
+            <div id="kpiTotalRecords" class="kpi-value" style="color:var(--primary);">0</div>
+            <div id="kpiRetention" class="kpi-sub">Auto-clears after 45 days</div>
+          </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs">
+          <button type="button" class="tab-btn active" data-tab="logs">Attendance Logs</button>
+          <button type="button" class="tab-btn" data-tab="report">Monthly Report</button>
+          <button type="button" class="tab-btn" data-tab="employees">Employees</button>
+          <button type="button" class="tab-btn" data-tab="settings">Settings &amp; Retention</button>
+        </div>
+
+        <!-- Tab: Attendance Logs -->
+        <div id="tab-logs" class="card">
+          <div class="toolbar">
+            <div class="toolbar-field">
+              <label class="field-label" for="filterSearch">Search Name / Mobile</label>
+              <input id="filterSearch" type="text" placeholder="Search..." />
+            </div>
+            <div class="toolbar-field" style="max-width:160px;">
+              <label class="field-label" for="filterFrom">From Date</label>
+              <input id="filterFrom" type="date" />
+            </div>
+            <div class="toolbar-field" style="max-width:160px;">
+              <label class="field-label" for="filterTo">To Date</label>
+              <input id="filterTo" type="date" />
+            </div>
+            <div class="toolbar-field" style="max-width:130px;">
+              <label class="field-label" for="filterType">Type</label>
+              <select id="filterType">
+                <option value="">All</option>
+                <option value="IN">Check-In</option>
+                <option value="OUT">Check-Out</option>
+              </select>
+            </div>
+            <button id="applyFilterBtn" class="btn btn-primary" type="button">Filter</button>
+            <button id="exportCsvBtn" class="btn btn-outline" type="button">Export CSV</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Photo</th>
+                  <th>Employee</th>
+                  <th>Type</th>
+                  <th>Date &amp; Time</th>
+                  <th>Location</th>
+                  <th>Note</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="attendanceTableBody">
+                <tr><td colspan="7" class="empty-state">No attendance records yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tab: Monthly Report -->
+        <div id="tab-report" class="card hidden">
+          <div class="toolbar">
+            <div class="toolbar-field">
+              <label class="field-label" for="reportEmployeeSelect">Select Employee</label>
+              <select id="reportEmployeeSelect">
+                <option value="">-- Choose Employee --</option>
+              </select>
+            </div>
+            <div class="toolbar-field" style="max-width:170px;">
+              <label class="field-label" for="reportMonthInput">Month</label>
+              <input id="reportMonthInput" type="month" />
+            </div>
+            <button id="loadReportBtn" class="btn btn-primary" type="button">View Report</button>
+            <button id="exportReportCsvBtn" class="btn btn-outline" type="button" disabled>Export CSV</button>
+          </div>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;padding:12px 14px;background:var(--surface-subtle);border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:16px;">
+            <div style="flex:1;min-width:180px;">
+              <div style="font-size:0.84rem;font-weight:700;">Export All Employees (.xlsx Excel)</div>
+              <div style="font-size:0.76rem;color:var(--text-muted);">Choose any date range to download daily hours &amp; totals for all staff</div>
+            </div>
+            <div>
+              <label class="field-label" for="xlsxFromDate">From Date</label>
+              <input id="xlsxFromDate" type="date" style="width:155px;" />
+            </div>
+            <div>
+              <label class="field-label" for="xlsxToDate">To Date</label>
+              <input id="xlsxToDate" type="date" style="width:155px;" />
+            </div>
+            <button id="exportAllXlsxBtn" class="btn btn-success" type="button">Download Excel (.xlsx)</button>
+          </div>
+
+          <div id="reportSummaryGrid" class="kpi-grid hidden" style="grid-template-columns:repeat(3, 1fr);margin-bottom:16px;">
+            <div class="kpi-card" style="padding:14px;">
+              <div class="kpi-label">Days Present</div>
+              <div id="repPresent" class="kpi-value" style="color:var(--success);font-size:1.5rem;">0</div>
+            </div>
+            <div class="kpi-card" style="padding:14px;">
+              <div class="kpi-label">Days Absent</div>
+              <div id="repAbsent" class="kpi-value" style="color:var(--danger);font-size:1.5rem;">0</div>
+            </div>
+            <div class="kpi-card" style="padding:14px;">
+              <div class="kpi-label">Total Hours Worked</div>
+              <div id="repHours" class="kpi-value" style="color:var(--primary);font-size:1.5rem;">0h 0m</div>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Day</th>
+                  <th>Status</th>
+                  <th>Check-In</th>
+                  <th>Check-Out</th>
+                  <th>Working Time</th>
+                </tr>
+              </thead>
+              <tbody id="reportTableBody">
+                <tr><td colspan="6" class="empty-state">Select an employee and click View Report to see their day-by-day monthly attendance.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tab: Employees -->
+        <div id="tab-employees" class="card hidden">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+            <h2 style="font-size:1.05rem;font-weight:700;">Manage Employees</h2>
+            <button id="addEmployeeBtn" class="btn btn-primary btn-sm" type="button">+ Add Employee</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Name</th>
+                  <th>Mobile</th>
+                  <th>Department</th>
+                  <th>PIN</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="employeesTableBody">
+                <tr><td colspan="7" class="empty-state">Loading employees...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tab: Settings & Retention -->
+        <div id="tab-settings" class="hidden">
+          <div class="retention-banner">
+            <div>
+              <strong>Auto-Cleanup Policy:</strong>
+              <span id="retentionInfoText">Attendance records and selfie photos older than 45 days are automatically deleted.</span>
+            </div>
+            <button id="runCleanupBtn" class="btn btn-outline btn-sm" type="button">Run Cleanup Now</button>
+          </div>
+
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px;">
+              <h2 style="font-size:1.05rem;font-weight:700;">Office Location &amp; Geofence</h2>
+              <button id="useMyLocationBtn" class="btn btn-outline btn-sm" type="button">Use My Current Location</button>
+            </div>
+            <form id="settingsForm">
+              <div class="form-grid">
+                <div class="field">
+                  <label class="field-label" for="settingOfficeName">Office Name</label>
+                  <input id="settingOfficeName" type="text" required />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="settingRadius">Allowed Distance Radius (meters)</label>
+                  <input id="settingRadius" type="number" min="10" max="50000" required />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="settingLat">Office Latitude</label>
+                  <input id="settingLat" type="number" step="any" required />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="settingLng">Office Longitude</label>
+                  <input id="settingLng" type="number" step="any" required />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="settingRetention">Auto-Delete After (Days)</label>
+                  <input id="settingRetention" type="number" min="1" max="365" required />
+                </div>
+                <div class="field" style="display:flex;align-items:flex-end;">
+                  <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.88rem;font-weight:600;padding-bottom:10px;">
+                    <input id="settingRequirePin" type="checkbox" style="width:auto;" />
+                    Require Employee PIN to mark attendance
+                  </label>
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary">Save Settings</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h2 style="font-size:1.05rem;font-weight:700;margin-bottom:6px;">Office QR Code (Mobile Attendance Link)</h2>
+            <p style="font-size:0.84rem;color:var(--text-muted);margin-bottom:14px;">
+              Print this QR code and stick it at your office entrance. Employees scan it with their phone camera to open the attendance page directly.
+              <em>(Note: Camera &amp; GPS on mobile require an <strong>HTTPS</strong> live link.)</em>
+            </p>
+            <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;">
+              <div style="padding:12px;border:2px dashed var(--border);border-radius:12px;background:#fff;text-align:center;">
+                <img id="officeQrImg" alt="Office Attendance QR Code" width="180" height="180" style="display:block;border-radius:6px;" />
+                <div style="font-size:0.72rem;font-weight:700;margin-top:6px;color:var(--text);">Scan to Mark Attendance</div>
+              </div>
+              <div style="flex:1;min-width:220px;">
+                <div class="field">
+                  <label class="field-label" for="qrTargetUrl">Attendance Link (put your live HTTPS URL here)</label>
+                  <input id="qrTargetUrl" type="text" placeholder="https://your-attendance-app.com" />
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button id="updateQrBtn" class="btn btn-primary btn-sm" type="button">Update QR</button>
+                  <button id="printQrBtn" class="btn btn-outline btn-sm" type="button">Print QR Poster</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 style="font-size:1.05rem;font-weight:700;margin-bottom:14px;">Change Admin Password</h2>
+            <form id="passwordForm">
+              <div class="form-grid">
+                <div class="field">
+                  <label class="field-label" for="currentPassword">Current Password</label>
+                  <input id="currentPassword" type="password" required />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="newPassword">New Password (min 6 chars)</label>
+                  <input id="newPassword" type="password" minlength="6" required />
+                </div>
+              </div>
+              <button type="submit" class="btn btn-outline">Update Password</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Photo Viewer Modal -->
+  <div id="photoModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <div id="photoModalTitle" class="modal-title">Attendance Photo</div>
+        <button id="closePhotoModal" class="modal-close" type="button">&times;</button>
+      </div>
+      <img id="photoModalImg" class="photo-modal-img" alt="Attendance selfie" />
+      <div id="photoModalMeta" style="font-size:0.85rem;color:var(--text-muted);"></div>
+    </div>
+  </div>
+
+  <!-- Add/Edit Employee Modal -->
+  <div id="empModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <div id="empModalTitle" class="modal-title">Add Employee</div>
+        <button id="closeEmpModal" class="modal-close" type="button">&times;</button>
+      </div>
+      <form id="empForm">
+        <input id="empEditId" type="hidden" />
+        <div class="field">
+          <label class="field-label" for="empFormName">Full Name</label>
+          <input id="empFormName" type="text" required placeholder="e.g., Suresh Patel" />
+        </div>
+        <div class="field">
+          <label class="field-label" for="empFormMobile">Mobile Number (10 digits)</label>
+          <input id="empFormMobile" type="tel" maxlength="10" required placeholder="e.g., 9876543219" />
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label class="field-label" for="empFormDept">Department</label>
+            <input id="empFormDept" type="text" placeholder="Sales, Ops, HR..." />
+          </div>
+          <div class="field">
+            <label class="field-label" for="empFormPin">PIN (Optional)</label>
+            <input id="empFormPin" type="text" maxlength="8" placeholder="1234" />
+          </div>
+        </div>
+        <div id="empActiveField" class="field hidden">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.88rem;font-weight:600;">
+            <input id="empFormActive" type="checkbox" style="width:auto;" checked />
+            Active employee
+          </label>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
+          <button id="cancelEmpModal" class="btn btn-outline" type="button">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Employee</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

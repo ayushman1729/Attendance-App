@@ -1,0 +1,13 @@
+{
+  "name": "attendance-app",
+  "version": "1.0.0",
+  "description": "Employee Attendance App with Selfie Capture, Geofencing, Mobile Lookup, Admin Dashboard & 2-Month Auto-Cleanup",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "xlsx": "^0.18.5"
+  }
+}

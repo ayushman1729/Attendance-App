@@ -1,0 +1,737 @@
+'use strict';
+
+(function () {
+  const TOKEN_KEY = 'attendflow_admin_token';
+
+  const adminLoginWrapper = document.getElementById('adminLoginWrapper');
+  const adminDashboard = document.getElementById('adminDashboard');
+  const adminLoginForm = document.getElementById('adminLoginForm');
+  const adminUsername = document.getElementById('adminUsername');
+  const adminPassword = document.getElementById('adminPassword');
+  const loginError = document.getElementById('loginError');
+  const adminWelcome = document.getElementById('adminWelcome');
+  const logoutBtn = document.getElementById('logoutBtn');
+  const refreshAdminBtn = document.getElementById('refreshAdminBtn');
+
+  // KPIs
+  const kpiEmployees = document.getElementById('kpiEmployees');
+  const kpiPresent = document.getElementById('kpiPresent');
+  const kpiScans = document.getElementById('kpiScans');
+  const kpiAbsent = document.getElementById('kpiAbsent');
+  const kpiTotalRecords = document.getElementById('kpiTotalRecords');
+  const kpiRetention = document.getElementById('kpiRetention');
+
+  // Logs
+  const filterSearch = document.getElementById('filterSearch');
+  const filterFrom = document.getElementById('filterFrom');
+  const filterTo = document.getElementById('filterTo');
+  const filterType = document.getElementById('filterType');
+  const applyFilterBtn = document.getElementById('applyFilterBtn');
+  const exportCsvBtn = document.getElementById('exportCsvBtn');
+  const attendanceTableBody = document.getElementById('attendanceTableBody');
+
+  // Monthly Report
+  const reportEmployeeSelect = document.getElementById('reportEmployeeSelect');
+  const reportMonthInput = document.getElementById('reportMonthInput');
+  const loadReportBtn = document.getElementById('loadReportBtn');
+  const exportReportCsvBtn = document.getElementById('exportReportCsvBtn');
+  const xlsxFromDate = document.getElementById('xlsxFromDate');
+  const xlsxToDate = document.getElementById('xlsxToDate');
+  const exportAllXlsxBtn = document.getElementById('exportAllXlsxBtn');
+  const reportSummaryGrid = document.getElementById('reportSummaryGrid');
+
+  if (xlsxFromDate && !xlsxFromDate.value) {
+    const d = new Date();
+    xlsxFromDate.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+  }
+  if (xlsxToDate && !xlsxToDate.value) {
+    xlsxToDate.value = new Date().toISOString().slice(0, 10);
+  }
+  const repPresent = document.getElementById('repPresent');
+  const repAbsent = document.getElementById('repAbsent');
+  const repHours = document.getElementById('repHours');
+  const reportTableBody = document.getElementById('reportTableBody');
+  let lastReportData = null;
+
+  // Set default month to current YYYY-MM
+  if (reportMonthInput && !reportMonthInput.value) {
+    const d = new Date();
+    reportMonthInput.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  // Employees
+  const addEmployeeBtn = document.getElementById('addEmployeeBtn');
+  const employeesTableBody = document.getElementById('employeesTableBody');
+  const empModal = document.getElementById('empModal');
+  const empModalTitle = document.getElementById('empModalTitle');
+  const closeEmpModal = document.getElementById('closeEmpModal');
+  const cancelEmpModal = document.getElementById('cancelEmpModal');
+  const empForm = document.getElementById('empForm');
+  const empEditId = document.getElementById('empEditId');
+  const empFormName = document.getElementById('empFormName');
+  const empFormMobile = document.getElementById('empFormMobile');
+  const empFormDept = document.getElementById('empFormDept');
+  const empFormPin = document.getElementById('empFormPin');
+  const empActiveField = document.getElementById('empActiveField');
+  const empFormActive = document.getElementById('empFormActive');
+
+  // Settings
+  const retentionInfoText = document.getElementById('retentionInfoText');
+  const runCleanupBtn = document.getElementById('runCleanupBtn');
+  const useMyLocationBtn = document.getElementById('useMyLocationBtn');
+  const settingsForm = document.getElementById('settingsForm');
+  const settingOfficeName = document.getElementById('settingOfficeName');
+  const settingRadius = document.getElementById('settingRadius');
+  const settingLat = document.getElementById('settingLat');
+  const settingLng = document.getElementById('settingLng');
+  const settingRetention = document.getElementById('settingRetention');
+  const settingRequirePin = document.getElementById('settingRequirePin');
+  const passwordForm = document.getElementById('passwordForm');
+  const currentPassword = document.getElementById('currentPassword');
+  const newPassword = document.getElementById('newPassword');
+  const officeQrImg = document.getElementById('officeQrImg');
+  const qrTargetUrl = document.getElementById('qrTargetUrl');
+  const updateQrBtn = document.getElementById('updateQrBtn');
+  const printQrBtn = document.getElementById('printQrBtn');
+
+  function refreshQrCode(urlOverride) {
+    if (!officeQrImg || !qrTargetUrl) return;
+    const saved = localStorage.getItem('attendflow_qr_url');
+    const url = (urlOverride || qrTargetUrl.value.trim() || saved || window.location.origin).trim();
+    qrTargetUrl.value = url;
+    localStorage.setItem('attendflow_qr_url', url);
+    officeQrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(url)}`;
+  }
+
+  if (updateQrBtn) {
+    updateQrBtn.addEventListener('click', () => {
+      refreshQrCode(qrTargetUrl.value.trim());
+      window.showToast('QR Code updated!', 'success');
+    });
+  }
+
+  if (printQrBtn) {
+    printQrBtn.addEventListener('click', () => {
+      const url = qrTargetUrl.value.trim() || window.location.origin;
+      const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=12&data=${encodeURIComponent(url)}`;
+      const win = window.open('', '_blank', 'width=520,height=640');
+      if (!win) return window.showToast('Please allow popups to print.', 'error');
+      win.document.write(`
+        <html><head><title>Office Attendance QR Poster</title>
+        <style>body{font-family:Arial,sans-serif;text-align:center;padding:40px 20px;color:#0f172a;}
+        .box{border:3px solid #4f46e5;border-radius:18px;padding:28px;display:inline-block;max-width:420px;}
+        h1{margin:0 0 6px;font-size:26px;}p{color:#475569;margin:0 0 20px;}
+        .url{font-size:12px;color:#64748b;word-break:break-all;margin-top:14px;}</style></head>
+        <body><div class="box"><h1>AttendFlow</h1><p>Scan to Mark Daily Attendance</p>
+        <img src="${qrSrc}" width="300" height="300" />
+        <div class="url">${escapeHtml(url)}</div></div>
+        <script>window.onload=()=>window.print();<\/script></body></html>
+      `);
+      win.document.close();
+    });
+  }
+
+  // Photo modal
+  const photoModal = document.getElementById('photoModal');
+  const photoModalTitle = document.getElementById('photoModalTitle');
+  const photoModalImg = document.getElementById('photoModalImg');
+  const photoModalMeta = document.getElementById('photoModalMeta');
+  const closePhotoModal = document.getElementById('closePhotoModal');
+
+  let employeesCache = [];
+
+  function getToken() {
+    return localStorage.getItem(TOKEN_KEY) || '';
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  async function apiFetch(url, options = {}) {
+    const token = getToken();
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, options.headers || {});
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(url, Object.assign({}, options, { headers }));
+    if (res.status === 401 && !url.includes('/login')) {
+      localStorage.removeItem(TOKEN_KEY);
+      showLogin();
+      throw new Error('Session expired');
+    }
+    return res;
+  }
+
+  function showLogin() {
+    adminLoginWrapper.classList.remove('hidden');
+    adminDashboard.classList.add('hidden');
+  }
+
+  function showDashboard(username) {
+    adminLoginWrapper.classList.add('hidden');
+    adminDashboard.classList.remove('hidden');
+    if (username) adminWelcome.textContent = `Signed in as ${username}`;
+    refreshAll();
+  }
+
+  window.initAdminView = async function () {
+    const token = getToken();
+    if (!token) {
+      showLogin();
+      return;
+    }
+    try {
+      const res = await apiFetch('/api/admin/me');
+      if (!res.ok) return showLogin();
+      const data = await res.json();
+      showDashboard(data.admin.username);
+    } catch (_) {
+      showLogin();
+    }
+  };
+
+  // Login submit
+  adminLoginForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    loginError.classList.add('hidden');
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: adminUsername.value.trim(),
+          password: adminPassword.value,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        loginError.textContent = data.error || 'Login failed.';
+        loginError.classList.remove('hidden');
+        return;
+      }
+      localStorage.setItem(TOKEN_KEY, data.token);
+      adminPassword.value = '';
+      window.showToast('Welcome to Admin Dashboard!', 'success');
+      showDashboard(data.admin.username);
+    } catch (_) {
+      loginError.textContent = 'Network error while logging in.';
+      loginError.classList.remove('hidden');
+    }
+  });
+
+  // Logout
+  logoutBtn.addEventListener('click', async () => {
+    try {
+      await apiFetch('/api/admin/logout', { method: 'POST' });
+    } catch (_) {}
+    localStorage.removeItem(TOKEN_KEY);
+    showLogin();
+    window.showToast('Logged out successfully.');
+  });
+
+  refreshAdminBtn.addEventListener('click', refreshAll);
+
+  function switchAdminTab(tab) {
+    document.querySelectorAll('.tab-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tab === tab);
+    });
+    ['logs', 'report', 'employees', 'settings'].forEach((id) => {
+      document.getElementById(`tab-${id}`).classList.toggle('hidden', id !== tab);
+    });
+    if (tab === 'logs') loadAttendance();
+    if (tab === 'report') populateReportEmployees();
+    if (tab === 'employees') loadEmployees();
+    if (tab === 'settings') loadSettings();
+  }
+
+  // Tabs
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => switchAdminTab(btn.dataset.tab));
+  });
+
+  async function refreshAll() {
+    await Promise.all([loadStats(), loadAttendance(), loadEmployees(), loadSettings()]);
+  }
+
+  async function loadStats() {
+    try {
+      const res = await apiFetch('/api/admin/stats');
+      const d = await res.json();
+      kpiEmployees.textContent = d.total_employees;
+      kpiPresent.textContent = d.present_today;
+      kpiScans.textContent = `${d.today_scans} total scans today`;
+      kpiAbsent.textContent = d.absent_today;
+      kpiTotalRecords.textContent = d.total_records;
+      kpiRetention.textContent = `Auto-clears after ${d.retention_days} days`;
+      retentionInfoText.textContent = `Records & photos older than ${d.retention_days} days (before ${d.cutoff_date}) are automatically deleted.`;
+    } catch (_) {}
+  }
+
+  async function loadAttendance() {
+    try {
+      const params = new URLSearchParams();
+      if (filterSearch.value.trim()) params.set('search', filterSearch.value.trim());
+      if (filterFrom.value) params.set('from', filterFrom.value);
+      if (filterTo.value) params.set('to', filterTo.value);
+      if (filterType.value) params.set('type', filterType.value);
+
+      const res = await apiFetch(`/api/admin/attendance?${params.toString()}`);
+      const data = await res.json();
+      const rows = data.records || [];
+
+      if (rows.length === 0) {
+        attendanceTableBody.innerHTML = '<tr><td colspan="7" class="empty-state">No attendance records found.</td></tr>';
+        return;
+      }
+
+      const token = encodeURIComponent(getToken());
+      attendanceTableBody.innerHTML = rows
+        .map((r) => {
+          const dt = new Date(r.created_at);
+          const dateStr = dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+          const timeStr = dt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+          const photoUrl = `/api/admin/photos/${encodeURIComponent(r.photo_filename)}?token=${token}`;
+          const badge =
+            r.type === 'IN'
+              ? '<span class="pill pill-success">Check-In</span>'
+              : '<span class="pill pill-warning">Check-Out</span>';
+          const mapUrl = `https://www.google.com/maps?q=${encodeURIComponent(r.latitude)},${encodeURIComponent(r.longitude)}`;
+
+          return `
+            <tr>
+              <td>
+                <img class="thumb" src="${photoUrl}" alt="${escapeHtml(r.employee_name)}"
+                  data-photo="${photoUrl}"
+                  data-title="${escapeHtml(r.employee_name)} (${r.type})"
+                  data-meta="${dateStr} at ${timeStr} • ${r.distance_meters}m from office" />
+              </td>
+              <td>
+                <div style="font-weight:600;">${escapeHtml(r.employee_name)}</div>
+                <div style="font-size:0.78rem;color:var(--text-muted);">${escapeHtml(r.mobile)}</div>
+              </td>
+              <td>${badge}</td>
+              <td>
+                <div>${dateStr}</div>
+                <div style="font-size:0.78rem;color:var(--text-muted);">${timeStr}</div>
+              </td>
+              <td>
+                <div>${r.distance_meters}m away</div>
+                <a class="map-link" href="${mapUrl}" target="_blank" rel="noopener">View Map &#8599;</a>
+              </td>
+              <td style="max-width:160px;font-size:0.82rem;color:var(--text-muted);">${escapeHtml(r.note || '—')}</td>
+              <td>
+                <button class="btn btn-danger btn-sm" type="button" data-del-att="${r.id}">Delete</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      attendanceTableBody.querySelectorAll('.thumb').forEach((img) => {
+        img.addEventListener('click', () => {
+          photoModalTitle.textContent = img.dataset.title;
+          photoModalImg.src = img.dataset.photo;
+          photoModalMeta.textContent = img.dataset.meta;
+          photoModal.classList.remove('hidden');
+        });
+      });
+
+      attendanceTableBody.querySelectorAll('[data-del-att]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (!confirm('Delete this attendance record and its photo?')) return;
+          try {
+            const r = await apiFetch(`/api/admin/attendance/${btn.dataset.delAtt}`, { method: 'DELETE' });
+            const d = await r.json();
+            if (r.ok) {
+              window.showToast(d.message, 'success');
+              loadAttendance();
+              loadStats();
+            } else {
+              window.showToast(d.error || 'Delete failed.', 'error');
+            }
+          } catch (_) {}
+        });
+      });
+    } catch (_) {}
+  }
+
+  applyFilterBtn.addEventListener('click', loadAttendance);
+
+  exportCsvBtn.addEventListener('click', async () => {
+    try {
+      const params = new URLSearchParams();
+      if (filterFrom.value) params.set('from', filterFrom.value);
+      if (filterTo.value) params.set('to', filterTo.value);
+      const res = await fetch(`/api/admin/attendance/export?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${getToken()}` },
+      });
+      if (!res.ok) return window.showToast('Export failed.', 'error');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `attendance_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (_) {
+      window.showToast('Export failed.', 'error');
+    }
+  });
+
+  function fmtTime(iso) {
+    if (!iso) return '—';
+    return new Date(iso).toLocaleTimeString('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+  }
+
+  function fmtDuration(mins) {
+    if (mins === null || mins === undefined) return '—';
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  }
+
+  function populateReportEmployees() {
+    if (!reportEmployeeSelect) return;
+    const prev = reportEmployeeSelect.value;
+    reportEmployeeSelect.innerHTML =
+      '<option value="">-- Choose Employee --</option>' +
+      employeesCache
+        .map((e) => `<option value="${e.id}">${escapeHtml(e.name)} (${escapeHtml(e.employee_code)} • ${escapeHtml(e.mobile)})</option>`)
+        .join('');
+    if (prev) reportEmployeeSelect.value = prev;
+  }
+
+  async function loadReport(employeeIdOverride) {
+    const empId = employeeIdOverride || (reportEmployeeSelect ? reportEmployeeSelect.value : '');
+    const month = reportMonthInput ? reportMonthInput.value : '';
+    if (!empId) {
+      window.showToast('Please select an employee first.', 'error');
+      return;
+    }
+    if (reportEmployeeSelect) reportEmployeeSelect.value = String(empId);
+
+    try {
+      const res = await apiFetch(`/api/admin/report?employee_id=${encodeURIComponent(empId)}&month=${encodeURIComponent(month)}`);
+      const data = await res.json();
+      if (!res.ok) {
+        window.showToast(data.error || 'Could not load report.', 'error');
+        return;
+      }
+      lastReportData = data;
+      exportReportCsvBtn.disabled = false;
+      reportSummaryGrid.classList.remove('hidden');
+      repPresent.textContent = data.summary.present_days;
+      repAbsent.textContent = data.summary.absent_days;
+      repHours.textContent = fmtDuration(data.summary.total_minutes);
+
+      reportTableBody.innerHTML = data.days
+        .map((d) => {
+          let badge = '<span class="pill" style="background:var(--bg);color:var(--text-muted);">Upcoming</span>';
+          if (d.status === 'PRESENT') badge = '<span class="pill pill-success">Present</span>';
+          if (d.status === 'ABSENT') badge = '<span class="pill pill-danger">Absent</span>';
+          return `
+            <tr>
+              <td style="font-weight:600;">${d.date}</td>
+              <td>${d.day_name}</td>
+              <td>${badge}</td>
+              <td style="color:var(--success);font-weight:600;">${fmtTime(d.check_in)}</td>
+              <td style="color:var(--warning);font-weight:600;">${fmtTime(d.check_out)}</td>
+              <td>${fmtDuration(d.duration_minutes)}</td>
+            </tr>
+          `;
+        })
+        .join('');
+    } catch (_) {
+      window.showToast('Error loading monthly report.', 'error');
+    }
+  }
+
+  if (loadReportBtn) {
+    loadReportBtn.addEventListener('click', () => loadReport());
+  }
+
+  if (exportAllXlsxBtn) {
+    exportAllXlsxBtn.addEventListener('click', () => {
+      const from = xlsxFromDate ? xlsxFromDate.value : '';
+      const to = xlsxToDate ? xlsxToDate.value : '';
+      if (!from || !to) {
+        window.showToast('Please select both From Date and To Date.', 'error');
+        return;
+      }
+      const token = encodeURIComponent(getToken());
+      const url = `/api/admin/report/export-xlsx?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&token=${token}`;
+      const a = document.createElement('a');
+      a.href = url;
+      a.click();
+      window.showToast('Downloading Excel (.xlsx) report...', 'success');
+    });
+  }
+
+  if (exportReportCsvBtn) {
+    exportReportCsvBtn.addEventListener('click', () => {
+      if (!lastReportData) return;
+      const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = ['Date,Day,Status,Check-In,Check-Out,Working Time'];
+      for (const d of lastReportData.days) {
+        lines.push([d.date, d.day_name, d.status, esc(fmtTime(d.check_in)), esc(fmtTime(d.check_out)), esc(fmtDuration(d.duration_minutes))].join(','));
+      }
+      lines.push('');
+      lines.push(`Employee,${esc(lastReportData.employee.name)},Month,${lastReportData.month}`);
+      lines.push(`Present Days,${lastReportData.summary.present_days},Absent Days,${lastReportData.summary.absent_days},Total Hours,${esc(fmtDuration(lastReportData.summary.total_minutes))}`);
+
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `report_${lastReportData.employee.employee_code}_${lastReportData.month}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  }
+
+  // Employees CRUD
+  async function loadEmployees() {
+    try {
+      const res = await apiFetch('/api/admin/employees');
+      const data = await res.json();
+      employeesCache = data.employees || [];
+      populateReportEmployees();
+      if (employeesCache.length === 0) {
+        employeesTableBody.innerHTML = '<tr><td colspan="7" class="empty-state">No employees added yet.</td></tr>';
+        return;
+      }
+
+      employeesTableBody.innerHTML = employeesCache
+        .map((e) => {
+          const status = e.active
+            ? '<span class="pill pill-success">Active</span>'
+            : '<span class="pill pill-danger">Inactive</span>';
+          return `
+            <tr>
+              <td style="font-weight:600;">${escapeHtml(e.employee_code)}</td>
+              <td>
+                <button type="button" data-view-emp="${e.id}" style="background:none;border:none;padding:0;color:var(--primary);font-weight:700;font-size:0.9rem;cursor:pointer;text-decoration:underline;font-family:inherit;">
+                  ${escapeHtml(e.name)}
+                </button>
+              </td>
+              <td>${escapeHtml(e.mobile)}</td>
+              <td>${escapeHtml(e.department)}</td>
+              <td>${e.pin ? '••••' : '—'}</td>
+              <td>${status}</td>
+              <td>
+                <div style="display:flex;gap:6px;">
+                  <button class="btn btn-primary btn-sm" type="button" data-view-emp="${e.id}">Report</button>
+                  <button class="btn btn-outline btn-sm" type="button" data-edit-emp="${e.id}">Edit</button>
+                  <button class="btn btn-danger btn-sm" type="button" data-del-emp="${e.id}">Delete</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      employeesTableBody.querySelectorAll('[data-view-emp]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const empId = Number(btn.dataset.viewEmp);
+          switchAdminTab('report');
+          loadReport(empId);
+        });
+      });
+
+      employeesTableBody.querySelectorAll('[data-edit-emp]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const emp = employeesCache.find((x) => x.id === Number(btn.dataset.editEmp));
+          if (!emp) return;
+          empModalTitle.textContent = 'Edit Employee';
+          empEditId.value = emp.id;
+          empFormName.value = emp.name;
+          empFormMobile.value = emp.mobile;
+          empFormDept.value = emp.department;
+          empFormPin.value = emp.pin || '';
+          empFormActive.checked = !!emp.active;
+          empActiveField.classList.remove('hidden');
+          empModal.classList.remove('hidden');
+        });
+      });
+
+      employeesTableBody.querySelectorAll('[data-del-emp]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (!confirm('Delete this employee and all their attendance records?')) return;
+          try {
+            const r = await apiFetch(`/api/admin/employees/${btn.dataset.delEmp}`, { method: 'DELETE' });
+            const d = await r.json();
+            if (r.ok) {
+              window.showToast(d.message, 'success');
+              loadEmployees();
+              loadStats();
+              loadAttendance();
+            } else {
+              window.showToast(d.error || 'Failed to delete employee.', 'error');
+            }
+          } catch (_) {}
+        });
+      });
+    } catch (_) {}
+  }
+
+  addEmployeeBtn.addEventListener('click', () => {
+    empModalTitle.textContent = 'Add Employee';
+    empEditId.value = '';
+    empFormName.value = '';
+    empFormMobile.value = '';
+    empFormDept.value = 'General';
+    empFormPin.value = '';
+    empFormActive.checked = true;
+    empActiveField.classList.add('hidden');
+    empModal.classList.remove('hidden');
+  });
+
+  function hideEmpModal() {
+    empModal.classList.add('hidden');
+  }
+  closeEmpModal.addEventListener('click', hideEmpModal);
+  cancelEmpModal.addEventListener('click', hideEmpModal);
+
+  empForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = empEditId.value;
+    const payload = {
+      name: empFormName.value.trim(),
+      mobile: empFormMobile.value.trim(),
+      department: empFormDept.value.trim() || 'General',
+      pin: empFormPin.value.trim(),
+      active: empFormActive.checked,
+    };
+    try {
+      const res = await apiFetch(id ? `/api/admin/employees/${id}` : '/api/admin/employees', {
+        method: id ? 'PUT' : 'POST',
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        window.showToast(data.error || 'Could not save employee.', 'error');
+        return;
+      }
+      window.showToast(data.message, 'success');
+      hideEmpModal();
+      loadEmployees();
+      loadStats();
+    } catch (_) {}
+  });
+
+  // Settings
+  async function loadSettings() {
+    try {
+      const res = await apiFetch('/api/admin/settings');
+      const data = await res.json();
+      const s = data.settings;
+      settingOfficeName.value = s.office_name;
+      settingRadius.value = s.allowed_radius_meters;
+      settingLat.value = s.office_lat;
+      settingLng.value = s.office_lng;
+      settingRetention.value = s.retention_days;
+      settingRequirePin.checked = !!s.require_pin;
+      refreshQrCode();
+    } catch (_) {}
+  }
+
+  useMyLocationBtn.addEventListener('click', () => {
+    if (!navigator.geolocation) {
+      return window.showToast('Geolocation not supported.', 'error');
+    }
+    useMyLocationBtn.disabled = true;
+    useMyLocationBtn.textContent = 'Detecting...';
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        settingLat.value = pos.coords.latitude.toFixed(6);
+        settingLng.value = pos.coords.longitude.toFixed(6);
+        useMyLocationBtn.disabled = false;
+        useMyLocationBtn.textContent = 'Use My Current Location';
+        window.showToast('Current GPS coordinates filled! Click Save Settings.', 'success');
+      },
+      () => {
+        useMyLocationBtn.disabled = false;
+        useMyLocationBtn.textContent = 'Use My Current Location';
+        window.showToast('Could not detect location. Allow GPS permission.', 'error');
+      },
+      { enableHighAccuracy: true, timeout: 12000 }
+    );
+  });
+
+  settingsForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await apiFetch('/api/admin/settings', {
+        method: 'PUT',
+        body: JSON.stringify({
+          office_name: settingOfficeName.value.trim(),
+          allowed_radius_meters: Number(settingRadius.value),
+          office_lat: Number(settingLat.value),
+          office_lng: Number(settingLng.value),
+          retention_days: Number(settingRetention.value),
+          require_pin: settingRequirePin.checked,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        window.showToast(data.message, 'success');
+        loadStats();
+        if (typeof window.loadPublicConfig === 'function') window.loadPublicConfig();
+      } else {
+        window.showToast(data.error || 'Failed to save settings.', 'error');
+      }
+    } catch (_) {}
+  });
+
+  runCleanupBtn.addEventListener('click', async () => {
+    try {
+      runCleanupBtn.disabled = true;
+      const res = await apiFetch('/api/admin/cleanup', { method: 'POST' });
+      const data = await res.json();
+      runCleanupBtn.disabled = false;
+      if (res.ok) {
+        window.showToast(data.message, 'success');
+        loadStats();
+        loadAttendance();
+      } else {
+        window.showToast(data.error || 'Cleanup failed.', 'error');
+      }
+    } catch (_) {
+      runCleanupBtn.disabled = false;
+    }
+  });
+
+  passwordForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await apiFetch('/api/admin/password', {
+        method: 'PUT',
+        body: JSON.stringify({
+          current_password: currentPassword.value,
+          new_password: newPassword.value,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        window.showToast(data.message, 'success');
+        currentPassword.value = '';
+        newPassword.value = '';
+      } else {
+        window.showToast(data.error || 'Password update failed.', 'error');
+      }
+    } catch (_) {}
+  });
+
+  // Photo modal close
+  closePhotoModal.addEventListener('click', () => photoModal.classList.add('hidden'));
+  photoModal.addEventListener('click', (e) => {
+    if (e.target === photoModal) photoModal.classList.add('hidden');
+  });
+})();

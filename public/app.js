@@ -1,0 +1,650 @@
+'use strict';
+
+// Global helper for toast notifications
+window.showToast = function (message, type = 'info') {
+  const el = document.getElementById('toast');
+  el.textContent = message;
+  el.className = `toast ${type}`;
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => el.classList.add('hidden'), 3600);
+};
+
+// Shared Haversine helper
+window.calcDistanceMeters = function (lat1, lng1, lat2, lng2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c);
+};
+
+const state = {
+  config: null,
+  employee: null,
+  type: 'IN',
+  location: null, // { lat, lng, accuracy, distance }
+  photoData: null, // base64 JPEG
+  stream: null,
+};
+
+// Elements
+const navEmployee = document.getElementById('navEmployee');
+const navAdmin = document.getElementById('navAdmin');
+const employeeView = document.getElementById('employeeView');
+const adminView = document.getElementById('adminView');
+
+const liveClock = document.getElementById('liveClock');
+const liveDate = document.getElementById('liveDate');
+const officeBadge = document.getElementById('officeBadge');
+const retentionBadge = document.getElementById('retentionBadge');
+const radiusHint = document.getElementById('radiusHint');
+
+const mobileInput = document.getElementById('mobileInput');
+const lookupBtn = document.getElementById('lookupBtn');
+const empPreview = document.getElementById('empPreview');
+const empAvatar = document.getElementById('empAvatar');
+const empName = document.getElementById('empName');
+const empMeta = document.getElementById('empMeta');
+const empTodayStatus = document.getElementById('empTodayStatus');
+const empError = document.getElementById('empError');
+const pinWrapper = document.getElementById('pinWrapper');
+const pinInput = document.getElementById('pinInput');
+const empLogoutBtn = document.getElementById('empLogoutBtn');
+
+const locationBox = document.getElementById('locationBox');
+const locationStatus = document.getElementById('locationStatus');
+const locationDetail = document.getElementById('locationDetail');
+const getLocationBtn = document.getElementById('getLocationBtn');
+
+const cameraVideo = document.getElementById('cameraVideo');
+const photoPreview = document.getElementById('photoPreview');
+const blinkBadge = document.getElementById('blinkBadge');
+const blinkToggle = document.getElementById('blinkToggle');
+const cameraPlaceholder = document.getElementById('cameraPlaceholder');
+const cameraCanvas = document.getElementById('cameraCanvas');
+const startCameraBtn = document.getElementById('startCameraBtn');
+const captureBtn = document.getElementById('captureBtn');
+const retakeBtn = document.getElementById('retakeBtn');
+
+let faceLandmarker = null;
+let blinkLoopId = null;
+let lastVideoTime = -1;
+let eyesWereClosed = false;
+let blinkInitPromise = null;
+
+const typeInBtn = document.getElementById('typeInBtn');
+const typeOutBtn = document.getElementById('typeOutBtn');
+const noteInput = document.getElementById('noteInput');
+const submitAttendanceBtn = document.getElementById('submitAttendanceBtn');
+const submitMessage = document.getElementById('submitMessage');
+const myHistoryCard = document.getElementById('myHistoryCard');
+const myHistoryMeta = document.getElementById('myHistoryMeta');
+const myHistorySummary = document.getElementById('myHistorySummary');
+const myHistoryBody = document.getElementById('myHistoryBody');
+
+// Navigation switch
+navEmployee.addEventListener('click', () => {
+  navEmployee.classList.add('active');
+  navAdmin.classList.remove('active');
+  employeeView.classList.remove('hidden');
+  adminView.classList.add('hidden');
+  loadPublicConfig();
+});
+
+navAdmin.addEventListener('click', () => {
+  navAdmin.classList.add('active');
+  navEmployee.classList.remove('active');
+  adminView.classList.remove('hidden');
+  employeeView.classList.add('hidden');
+  stopCamera();
+  if (typeof window.initAdminView === 'function') {
+    window.initAdminView();
+  }
+});
+
+// Live Clock
+function updateClock() {
+  const now = new Date();
+  liveClock.textContent = now.toLocaleTimeString('en-IN', { hour12: true });
+  liveDate.textContent = now.toLocaleDateString('en-IN', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+// Load public config
+async function loadPublicConfig() {
+  try {
+    const res = await fetch('/api/config');
+    const data = await res.json();
+    state.config = data;
+    officeBadge.textContent = `${data.office_name} • Max ${data.allowed_radius_meters}m`;
+    retentionBadge.textContent = `Auto-delete: ${data.retention_days} days`;
+    radiusHint.textContent = `Max ${data.allowed_radius_meters}m`;
+    if (data.require_pin) {
+      pinWrapper.classList.remove('hidden');
+    } else {
+      pinWrapper.classList.add('hidden');
+    }
+    if (state.location) {
+      evaluateLocation(state.location.lat, state.location.lng, state.location.accuracy);
+    }
+  } catch (err) {
+    console.error('Failed to load config:', err);
+  }
+}
+window.loadPublicConfig = loadPublicConfig;
+
+function formatTimeShort(iso) {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+function formatDuration(mins) {
+  if (mins === null || mins === undefined) return '—';
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+async function loadMyHistory(mobile) {
+  if (!mobile || !myHistoryCard) return;
+  try {
+    const pinVal = pinInput ? pinInput.value.trim() : '';
+    const qs = pinVal ? `?pin=${encodeURIComponent(pinVal)}` : '';
+    const res = await fetch(`/api/employees/history/${encodeURIComponent(mobile)}${qs}`);
+    if (!res.ok) {
+      myHistoryCard.classList.add('hidden');
+      return;
+    }
+    const data = await res.json();
+    myHistoryMeta.textContent = `Last ${data.retention_days} days`;
+    myHistorySummary.textContent = `${data.employee.name} — Total present days: ${data.total_days_present}`;
+    if (!data.days || data.days.length === 0) {
+      myHistoryBody.innerHTML = '<tr><td colspan="4" class="empty-state" style="padding:18px;">No attendance marked yet.</td></tr>';
+    } else {
+      myHistoryBody.innerHTML = data.days
+        .map((d) => {
+          const dt = new Date(d.date + 'T00:00:00');
+          const dateLabel = dt.toLocaleDateString('en-IN', {
+            day: '2-digit',
+            month: 'short',
+            weekday: 'short',
+          });
+          return `
+            <tr>
+              <td style="font-weight:600;">${dateLabel}</td>
+              <td style="color:var(--success);font-weight:600;">${formatTimeShort(d.check_in)}</td>
+              <td style="color:var(--warning);font-weight:600;">${formatTimeShort(d.check_out)}</td>
+              <td>${formatDuration(d.duration_minutes)}</td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+    myHistoryCard.classList.remove('hidden');
+  } catch (_) {
+    myHistoryCard.classList.add('hidden');
+  }
+}
+
+// Mobile Lookup
+async function lookupEmployee(rawMobile) {
+  const digits = String(rawMobile || '').replace(/\D/g, '');
+  empError.classList.add('hidden');
+  empPreview.classList.add('hidden');
+  if (myHistoryCard) myHistoryCard.classList.add('hidden');
+  state.employee = null;
+
+  if (digits.length < 10) {
+    if (digits.length > 0) {
+      empError.textContent = 'Please enter a complete 10-digit mobile number.';
+      empError.classList.remove('hidden');
+    }
+    return;
+  }
+
+  try {
+    const pinVal = pinInput ? pinInput.value.trim() : '';
+    if (state.config && state.config.require_pin && !pinVal) {
+      empError.textContent = 'Please enter your PIN / Password to log in and view your data.';
+      empError.classList.remove('hidden');
+      if (pinInput) pinInput.focus();
+      return;
+    }
+    const qs = pinVal ? `?pin=${encodeURIComponent(pinVal)}` : '';
+    const res = await fetch(`/api/employees/lookup/${encodeURIComponent(digits)}${qs}`);
+    const data = await res.json();
+    if (!res.ok) {
+      empError.textContent = data.error || 'Employee not found.';
+      empError.classList.remove('hidden');
+      return;
+    }
+
+    state.employee = data.employee;
+    empAvatar.textContent = data.employee.name.charAt(0).toUpperCase();
+    empName.textContent = data.employee.name;
+    empMeta.textContent = `${data.employee.employee_code} • ${data.employee.department} • ${data.employee.mobile}`;
+
+    if (data.today_records && data.today_records.length > 0) {
+      const last = data.today_records[0];
+      const t = new Date(last.created_at).toLocaleTimeString('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      });
+      empTodayStatus.textContent = `Today: Last ${last.type === 'IN' ? 'Check-In' : 'Check-Out'} at ${t}`;
+    } else {
+      empTodayStatus.textContent = 'Today: Not marked yet';
+    }
+
+    setAttendanceType(data.suggested_type || 'IN');
+    if (data.require_pin) {
+      pinWrapper.classList.remove('hidden');
+    } else {
+      pinWrapper.classList.add('hidden');
+    }
+    empPreview.classList.remove('hidden');
+    loadMyHistory(data.employee.mobile);
+  } catch (err) {
+    empError.textContent = 'Network error while checking mobile number.';
+    empError.classList.remove('hidden');
+  }
+}
+
+mobileInput.addEventListener('input', () => {
+  mobileInput.value = mobileInput.value.replace(/\D/g, '').slice(0, 10);
+  if (mobileInput.value.length < 10) {
+    state.employee = null;
+    empPreview.classList.add('hidden');
+    empError.classList.add('hidden');
+    if (myHistoryCard) myHistoryCard.classList.add('hidden');
+  }
+});
+
+if (pinInput) {
+  pinInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      lookupEmployee(mobileInput.value);
+    }
+  });
+}
+
+if (empLogoutBtn) {
+  empLogoutBtn.addEventListener('click', () => {
+    state.employee = null;
+    mobileInput.value = '';
+    if (pinInput) pinInput.value = '';
+    empPreview.classList.add('hidden');
+    empError.classList.add('hidden');
+    if (myHistoryCard) myHistoryCard.classList.add('hidden');
+    submitMessage.innerHTML = '';
+    mobileInput.focus();
+  });
+}
+
+lookupBtn.addEventListener('click', () => lookupEmployee(mobileInput.value));
+
+document.querySelectorAll('.demo-chips .chip').forEach((chip) => {
+  chip.addEventListener('click', () => {
+    mobileInput.value = chip.dataset.mobile;
+    if (pinInput) pinInput.value = '1234';
+    lookupEmployee(chip.dataset.mobile);
+  });
+});
+
+// Location / Geofencing
+function evaluateLocation(lat, lng, accuracy) {
+  if (!state.config) return;
+  const dist = window.calcDistanceMeters(lat, lng, state.config.office_lat, state.config.office_lng);
+  const max = state.config.allowed_radius_meters;
+  state.location = { lat, lng, accuracy: Math.round(accuracy || 0), distance: dist };
+
+  locationBox.classList.remove('ok', 'bad');
+  if (dist <= max) {
+    locationBox.classList.add('ok');
+    locationStatus.textContent = `Within range (${dist}m away)`;
+    locationStatus.style.color = 'var(--success)';
+    locationDetail.textContent = `Inside ${state.config.office_name} radius (max ${max}m) • GPS ±${Math.round(accuracy || 0)}m`;
+  } else {
+    locationBox.classList.add('bad');
+    locationStatus.textContent = `Too far (${dist}m away — blocked)`;
+    locationStatus.style.color = 'var(--danger)';
+    locationDetail.textContent = `Must be within ${max}m of ${state.config.office_name} to mark attendance.`;
+  }
+}
+
+function requestLocation() {
+  if (!navigator.geolocation) {
+    locationStatus.textContent = 'Geolocation not supported by this browser';
+    locationBox.classList.add('bad');
+    return;
+  }
+  getLocationBtn.disabled = true;
+  getLocationBtn.textContent = 'Locating...';
+  locationStatus.textContent = 'Fetching GPS location...';
+  locationStatus.style.color = 'var(--text)';
+  locationBox.classList.remove('ok', 'bad');
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      getLocationBtn.disabled = false;
+      getLocationBtn.textContent = 'Refresh';
+      evaluateLocation(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
+    },
+    (err) => {
+      getLocationBtn.disabled = false;
+      getLocationBtn.textContent = 'Retry';
+      locationBox.classList.add('bad');
+      locationStatus.style.color = 'var(--danger)';
+      locationStatus.textContent = 'Could not get GPS location';
+      locationDetail.textContent =
+        err.code === 1
+          ? 'Location permission denied. Please allow GPS access in your browser.'
+          : 'Unable to determine your location. Check GPS/location settings.';
+    },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+  );
+}
+
+getLocationBtn.addEventListener('click', requestLocation);
+
+// Camera capture + Eye-blink auto-capture (MediaPipe FaceLandmarker)
+function stopBlinkDetection() {
+  if (blinkLoopId) {
+    cancelAnimationFrame(blinkLoopId);
+    blinkLoopId = null;
+  }
+  eyesWereClosed = false;
+  if (blinkBadge) blinkBadge.classList.add('hidden');
+}
+
+async function initBlinkDetector() {
+  if (faceLandmarker) return faceLandmarker;
+  if (blinkInitPromise) return blinkInitPromise;
+  blinkInitPromise = (async () => {
+    const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+    const filesetResolver = await vision.FilesetResolver.forVisionTasks(
+      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+    );
+    faceLandmarker = await vision.FaceLandmarker.createFromOptions(filesetResolver, {
+      baseOptions: {
+        modelAssetPath:
+          'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+        delegate: 'GPU',
+      },
+      outputFaceBlendshapes: true,
+      runningMode: 'VIDEO',
+      numFaces: 1,
+    });
+    return faceLandmarker;
+  })().catch(async (err) => {
+    console.warn('GPU FaceLandmarker failed, trying CPU fallback:', err);
+    try {
+      const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+      const filesetResolver = await vision.FilesetResolver.forVisionTasks(
+        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+      );
+      faceLandmarker = await vision.FaceLandmarker.createFromOptions(filesetResolver, {
+        baseOptions: {
+          modelAssetPath:
+            'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+          delegate: 'CPU',
+        },
+        outputFaceBlendshapes: true,
+        runningMode: 'VIDEO',
+        numFaces: 1,
+      });
+      return faceLandmarker;
+    } catch (cpuErr) {
+      blinkInitPromise = null;
+      throw cpuErr;
+    }
+  });
+  return blinkInitPromise;
+}
+
+async function startBlinkLoop() {
+  if (!blinkToggle || !blinkToggle.checked) return;
+  blinkBadge.textContent = 'Loading eye-blink detector...';
+  blinkBadge.style.background = 'rgba(15,23,42,0.82)';
+  blinkBadge.classList.remove('hidden');
+
+  try {
+    await initBlinkDetector();
+  } catch (_) {
+    if (state.stream) {
+      blinkBadge.textContent = 'Blink AI unavailable — click manually';
+    }
+    return;
+  }
+
+  if (!state.stream) return;
+  blinkBadge.textContent = 'Look at camera & blink to capture';
+
+  const detect = () => {
+    if (!state.stream || !blinkToggle.checked) {
+      stopBlinkDetection();
+      return;
+    }
+    if (cameraVideo.readyState >= 2 && cameraVideo.currentTime !== lastVideoTime) {
+      lastVideoTime = cameraVideo.currentTime;
+      const result = faceLandmarker.detectForVideo(cameraVideo, performance.now());
+      if (result && result.faceBlendshapes && result.faceBlendshapes.length > 0) {
+        const categories = result.faceBlendshapes[0].categories;
+        const left = categories.find((c) => c.categoryName === 'eyeBlinkLeft')?.score || 0;
+        const right = categories.find((c) => c.categoryName === 'eyeBlinkRight')?.score || 0;
+        const avgBlink = (left + right) / 2;
+
+        if (avgBlink > 0.45) {
+          eyesWereClosed = true;
+          blinkBadge.textContent = 'Blink detected! Hold...';
+          blinkBadge.style.background = 'rgba(5,150,105,0.9)';
+        } else if (eyesWereClosed && avgBlink < 0.25) {
+          eyesWereClosed = false;
+          blinkBadge.textContent = 'Photo captured!';
+          window.showToast('Eye blink detected — selfie captured!', 'success');
+          capturePhoto();
+          return;
+        } else {
+          blinkBadge.textContent = 'Blink your eyes to auto-capture';
+          blinkBadge.style.background = 'rgba(15,23,42,0.82)';
+        }
+      } else {
+        eyesWereClosed = false;
+        blinkBadge.textContent = 'Show your face in the frame';
+        blinkBadge.style.background = 'rgba(217,119,6,0.9)';
+      }
+    }
+    blinkLoopId = requestAnimationFrame(detect);
+  };
+  blinkLoopId = requestAnimationFrame(detect);
+}
+
+if (blinkToggle) {
+  blinkToggle.addEventListener('change', () => {
+    if (state.stream) {
+      if (blinkToggle.checked) {
+        startBlinkLoop();
+      } else {
+        stopBlinkDetection();
+      }
+    }
+  });
+}
+
+function stopCamera() {
+  stopBlinkDetection();
+  if (state.stream) {
+    state.stream.getTracks().forEach((t) => t.stop());
+    state.stream = null;
+  }
+  cameraVideo.srcObject = null;
+}
+
+async function startCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    window.showToast('Camera API unavailable. Live camera is required for attendance.', 'error');
+    return;
+  }
+  try {
+    stopCamera();
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false,
+    });
+    state.stream = stream;
+    cameraVideo.srcObject = stream;
+    cameraVideo.classList.remove('hidden');
+    photoPreview.classList.add('hidden');
+    cameraPlaceholder.classList.add('hidden');
+    startCameraBtn.classList.add('hidden');
+    captureBtn.classList.remove('hidden');
+    retakeBtn.classList.add('hidden');
+    startBlinkLoop();
+  } catch (err) {
+    window.showToast('Camera permission denied. Please allow camera access for live selfie.', 'error');
+  }
+}
+
+function capturePhoto() {
+  if (!cameraVideo.videoWidth) return;
+  const maxW = 640;
+  const scale = Math.min(1, maxW / cameraVideo.videoWidth);
+  cameraCanvas.width = Math.round(cameraVideo.videoWidth * scale);
+  cameraCanvas.height = Math.round(cameraVideo.videoHeight * scale);
+  const ctx = cameraCanvas.getContext('2d');
+  // Mirror horizontally to match preview
+  ctx.translate(cameraCanvas.width, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(cameraVideo, 0, 0, cameraCanvas.width, cameraCanvas.height);
+
+  state.photoData = cameraCanvas.toDataURL('image/jpeg', 0.8);
+  photoPreview.src = state.photoData;
+  photoPreview.classList.remove('hidden');
+  cameraVideo.classList.add('hidden');
+  stopCamera();
+
+  captureBtn.classList.add('hidden');
+  retakeBtn.classList.remove('hidden');
+  startCameraBtn.classList.add('hidden');
+}
+
+function retakePhoto() {
+  state.photoData = null;
+  photoPreview.classList.add('hidden');
+  retakeBtn.classList.add('hidden');
+  startCamera();
+}
+
+startCameraBtn.addEventListener('click', startCamera);
+captureBtn.addEventListener('click', capturePhoto);
+retakeBtn.addEventListener('click', retakePhoto);
+
+// Check-In / Check-Out Toggle
+function setAttendanceType(type) {
+  state.type = type === 'OUT' ? 'OUT' : 'IN';
+  typeInBtn.classList.toggle('active-in', state.type === 'IN');
+  typeOutBtn.classList.toggle('active-out', state.type === 'OUT');
+}
+
+typeInBtn.addEventListener('click', () => setAttendanceType('IN'));
+typeOutBtn.addEventListener('click', () => setAttendanceType('OUT'));
+
+// Submit Attendance
+submitAttendanceBtn.addEventListener('click', async () => {
+  submitMessage.innerHTML = '';
+
+  if (!state.employee) {
+    window.showToast('Please enter a valid registered mobile number first.', 'error');
+    mobileInput.focus();
+    return;
+  }
+  if (!state.location) {
+    window.showToast('Please verify your GPS location first.', 'error');
+    return;
+  }
+  if (state.config && state.location.distance > state.config.allowed_radius_meters) {
+    window.showToast(
+      `Too far from ${state.config.office_name} (${state.location.distance}m away). Attendance blocked!`,
+      'error'
+    );
+    return;
+  }
+  if (!state.photoData) {
+    window.showToast('Please click a live selfie photo first.', 'error');
+    return;
+  }
+
+  submitAttendanceBtn.disabled = true;
+  submitAttendanceBtn.textContent = 'Submitting...';
+
+  try {
+    const res = await fetch('/api/attendance', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mobile: state.employee.mobile,
+        type: state.type,
+        note: noteInput.value.trim(),
+        pin: pinInput.value.trim(),
+        photo: state.photoData,
+        latitude: state.location.lat,
+        longitude: state.location.lng,
+        accuracy: state.location.accuracy,
+      }),
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+      submitMessage.innerHTML = `<div class="emp-error">${data.error || 'Failed to mark attendance.'}</div>`;
+      window.showToast(data.error || 'Failed to mark attendance.', 'error');
+    } else {
+      const timeStr = new Date(data.record.created_at).toLocaleTimeString('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      });
+      submitMessage.innerHTML = `
+        <div class="emp-preview" style="margin-top:0;">
+          <div class="emp-avatar">&#10003;</div>
+          <div>
+            <div class="emp-info-name">${data.message}</div>
+            <div class="emp-info-sub">${data.record.type === 'IN' ? 'Check-In' : 'Check-Out'} at ${timeStr} • ${data.record.distance_meters}m from office</div>
+          </div>
+        </div>
+      `;
+      window.showToast(data.message, 'success');
+
+      // Reset photo & note (keep user logged in so they immediately see their updated history)
+      state.photoData = null;
+      noteInput.value = '';
+      photoPreview.classList.add('hidden');
+      cameraPlaceholder.classList.remove('hidden');
+      retakeBtn.classList.add('hidden');
+      startCameraBtn.classList.remove('hidden');
+      lookupEmployee(state.employee.mobile);
+    }
+  } catch (err) {
+    window.showToast('Network error while submitting attendance.', 'error');
+  } finally {
+    submitAttendanceBtn.disabled = false;
+    submitAttendanceBtn.textContent = 'Submit Attendance';
+  }
+});
+
+// Initialize on load
+loadPublicConfig();
