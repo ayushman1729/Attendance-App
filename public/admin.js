@@ -900,11 +900,18 @@
           const sandwichNote = r.sandwiched_days > 0 ? `<div style="font-size:0.7rem;color:var(--danger);font-weight:600;">${r.sandwiched_days} sandwich</div>` : '';
           const doubleNote = r.holiday_worked_days > 0 ? `<div style="font-size:0.7rem;color:var(--success);font-weight:600;">${r.holiday_worked_days} double</div>` : '';
           const netColor = r.net_payable < 0 ? 'var(--danger)' : 'var(--success)';
+          const monthSub = `<div style="font-size:0.7rem;color:var(--text-muted);">of ${r.days_in_month} days</div>`;
+
+          const otBadge = r.overtime_minutes > 0
+            ? `<div style="font-size:0.7rem;color:var(--success);font-weight:600;">+${fmtDuration(r.overtime_minutes)} OT</div>`
+            : '';
 
           return `
             <tr>
               <td>
-                <div style="font-weight:600;">${escapeHtml(r.name)}</div>
+                <button type="button" data-sal-detail="${r.employee_id}" style="background:none;border:none;padding:0;color:var(--primary);font-weight:700;font-size:0.9rem;cursor:pointer;text-decoration:underline;font-family:inherit;text-align:left;">
+                  ${escapeHtml(r.name)}
+                </button>
                 <div style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(r.employee_code)}</div>
               </td>
               <td>
@@ -916,9 +923,9 @@
                 <span style="color:var(--success);font-weight:600;">${r.present_days}P</span> /
                 <span style="color:var(--danger);font-weight:600;">${r.absent_days}A</span> /
                 <span style="color:var(--primary);font-weight:600;">${r.paid_leave_days}L</span>
-                ${doubleNote}${sandwichNote}
+                ${monthSub}${doubleNote}${sandwichNote}
               </td>
-              <td style="font-weight:600;">${fmtDuration(r.worked_minutes)}</td>
+              <td style="font-weight:600;">${fmtDuration(r.worked_minutes)}${otBadge}</td>
               <td style="font-weight:700;color:var(--primary);">${fmtINR(r.gross_salary)}</td>
               <td style="font-weight:600;color:${r.advance_due > 0 ? 'var(--danger)' : 'var(--text-muted)'};">${fmtINR(r.advance_due)}</td>
               <td style="font-weight:700;color:${netColor};">${fmtINR(r.net_payable)}</td>
@@ -929,6 +936,13 @@
           `;
         })
         .join('');
+
+      salaryTableBody.querySelectorAll('[data-sal-detail]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const row = lastSalaryRows.find((x) => x.employee_id === Number(btn.dataset.salDetail));
+          if (row) openSalaryDetailModal(row);
+        });
+      });
 
       salaryTableBody.querySelectorAll('[data-edit-sal]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -947,7 +961,105 @@
     }
   }
 
+  const paidLeaveCalendar = document.getElementById('paidLeaveCalendar');
+  const salaryDetailModal = document.getElementById('salaryDetailModal');
+  const salaryDetailTitle = document.getElementById('salaryDetailTitle');
+  const salaryDetailSummary = document.getElementById('salaryDetailSummary');
+  const salaryDetailBody = document.getElementById('salaryDetailBody');
+  const closeSalaryDetailModal = document.getElementById('closeSalaryDetailModal');
+  const closeSalaryDetailBtn = document.getElementById('closeSalaryDetailBtn');
+
+  if (closeSalaryDetailModal) closeSalaryDetailModal.addEventListener('click', () => salaryDetailModal.classList.add('hidden'));
+  if (closeSalaryDetailBtn) closeSalaryDetailBtn.addEventListener('click', () => salaryDetailModal.classList.add('hidden'));
+
+  function openSalaryDetailModal(row) {
+    salaryDetailTitle.textContent = `${row.name} — Daily Salary Breakdown (${salaryMonthInput.value})`;
+    salaryDetailSummary.innerHTML =
+      `Base: <strong>${fmtINR(row.monthly_salary)}</strong> ÷ ${row.days_in_month} days = <strong>₹${row.per_day_salary}/day</strong> (₹${row.per_hour_rate}/hr) &nbsp;•&nbsp; ` +
+      `Worked: <strong>${fmtDuration(row.worked_minutes)}</strong>${row.overtime_minutes > 0 ? ` (<span style="color:var(--success);">+${fmtDuration(row.overtime_minutes)} OT</span>)` : ''} &nbsp;•&nbsp; ` +
+      `Gross: <strong>${fmtINR(row.gross_salary)}</strong> &nbsp;•&nbsp; Advance: <strong style="color:var(--danger);">${fmtINR(row.advance_due)}</strong> &nbsp;•&nbsp; Net: <strong style="color:var(--success);">${fmtINR(row.net_payable)}</strong>`;
+
+    const days = row.daily_breakdown || [];
+    salaryDetailBody.innerHTML = days
+      .map((d) => {
+        let badge = '<span class="pill pill-danger">Absent</span>';
+        if (d.status === 'PRESENT') badge = '<span class="pill pill-success">Present</span>';
+        if (d.status === 'PAID_LEAVE') badge = '<span class="pill pill-primary">Paid Leave</span>';
+        if (d.status === 'PAID_LEAVE_UPCOMING') badge = '<span class="pill pill-primary" style="opacity:0.7;">Paid Off (Plan)</span>';
+        if (d.status === 'HOLIDAY_WORKED') badge = '<span class="pill pill-success">Holiday 2×</span>';
+        if (d.status === 'SANDWICH') badge = '<span class="pill pill-warning">Sandwich (₹0)</span>';
+        if (d.status === 'SANDWICH_WORKED') badge = '<span class="pill pill-warning">Sandwich (1×)</span>';
+        if (d.status === 'ABSENT_UPCOMING') badge = '<span class="pill" style="background:var(--bg);color:var(--text-muted);">Upcoming</span>';
+
+        let hrsHtml = '—';
+        if (d.worked_minutes > 0 || d.has_missed_out) {
+          hrsHtml = `<strong>${fmtDuration(d.worked_minutes)}</strong>`;
+          if (d.has_missed_out) hrsHtml += ' <span style="color:var(--danger);font-size:0.72rem;">(Missed)</span>';
+          else if (d.ot_minutes > 0) hrsHtml += ` <span style="color:var(--success);font-size:0.72rem;font-weight:700;">(+${fmtDuration(d.ot_minutes)} OT)</span>`;
+          else if (d.ot_minutes < 0) hrsHtml += ` <span style="color:var(--warning);font-size:0.72rem;">(${fmtDuration(d.ot_minutes)})</span>`;
+        }
+        return `
+          <tr>
+            <td style="font-weight:600;white-space:nowrap;">${d.date}</td>
+            <td>${d.day_name}</td>
+            <td>${badge}</td>
+            <td>${hrsHtml}</td>
+            <td style="font-weight:700;color:${d.day_pay > 0 ? 'var(--success)' : 'var(--text-muted)'};">${fmtINR(d.day_pay)}</td>
+          </tr>
+        `;
+      })
+      .join('');
+    salaryDetailModal.classList.remove('hidden');
+  }
+
   function renderPaidLeavesList(row) {
+    // Render interactive month calendar for one-tap paid leave toggle
+    if (paidLeaveCalendar && salaryMonthInput && salaryMonthInput.value) {
+      const [y, m] = salaryMonthInput.value.split('-').map(Number);
+      const firstDow = new Date(y, m - 1, 1).getDay();
+      const dim = new Date(y, m, 0).getDate();
+      const extraMap = new Map((row.paid_leaves_list || []).map((l) => [l.date, l]));
+
+      let html = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
+        .map((dn) => `<div style="text-align:center;font-size:0.7rem;font-weight:700;color:var(--text-muted);padding:2px;">${dn}</div>`)
+        .join('');
+      for (let i = 0; i < firstDow; i++) html += '<div></div>';
+      for (let day = 1; day <= dim; day++) {
+        const ds = `${salaryMonthInput.value}-${String(day).padStart(2, '0')}`;
+        const dow = new Date(y, m - 1, day).getDay();
+        const isWeekOff = dow === row.week_off_day;
+        const extra = extraMap.get(ds);
+        let style = 'padding:6px 0;text-align:center;border-radius:8px;border:1px solid var(--border);font-size:0.78rem;font-weight:600;cursor:pointer;background:#fff;color:var(--text);';
+        if (isWeekOff) style = 'padding:6px 0;text-align:center;border-radius:8px;border:1px solid #c7d2fe;font-size:0.78rem;font-weight:700;background:#eef2ff;color:#4f46e5;cursor:default;';
+        if (extra) style = 'padding:6px 0;text-align:center;border-radius:8px;border:1px solid #059669;font-size:0.78rem;font-weight:700;cursor:pointer;background:#059669;color:#fff;';
+        html += `<button type="button" data-cal-date="${ds}" data-cal-plid="${extra ? extra.id : ''}" ${isWeekOff ? 'disabled title="Weekly Off"' : ''} style="${style}">${day}</button>`;
+      }
+      paidLeaveCalendar.innerHTML = html;
+      paidLeaveCalendar.querySelectorAll('[data-cal-date]:not([disabled])').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const plId = btn.dataset.calPlid;
+          try {
+            if (plId) {
+              const res = await apiFetch(`/api/admin/paid-leaves/${plId}`, { method: 'DELETE' });
+              if (res.ok) {
+                window.showToast('Paid leave removed.', 'success');
+                loadSalaries();
+              }
+            } else {
+              const res = await apiFetch('/api/admin/paid-leaves', {
+                method: 'POST',
+                body: JSON.stringify({ employee_id: row.employee_id, date: btn.dataset.calDate, note: 'Paid Leave' }),
+              });
+              if (res.ok) {
+                window.showToast(`Paid leave added for ${btn.dataset.calDate}.`, 'success');
+                loadSalaries();
+              }
+            }
+          } catch (_) {}
+        });
+      });
+    }
+
     if (!paidLeavesList) return;
     const list = row.paid_leaves_list || [];
     if (list.length === 0) {

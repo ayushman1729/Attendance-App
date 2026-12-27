@@ -1183,62 +1183,99 @@ async function computeMonthlySalaries(month) {
     const empLeaves = leaveSetMap[emp.id] || new Set();
 
     let workedMinutes = 0;
+    let overtimeMinutes = 0;
     let presentDays = 0;
     let absentDays = 0;
     let paidLeaveDays = 0;
     let holidayWorkedDays = 0;
     let sandwichedDays = 0;
     let grossRaw = 0;
+    const dailyBreakdown = [];
+    const shiftMinutes = shiftHours * 60;
 
     for (let day = 1; day <= daysInMonth; day++) {
       const dateStr = `${month}-${String(day).padStart(2, '0')}`;
-      if (dateStr > todayStr) continue;
+      const isFuture = dateStr > todayStr;
 
       const dt = new Date(yearNum, monthNum - 1, day);
       const dayOfWeek = dt.getDay();
+      const dayName = dt.toLocaleDateString('en-IN', { weekday: 'short' });
       const scans = empAtt[dateStr];
-      const hasWorked = scans && scans.length > 0;
+      const hasWorked = !isFuture && scans && scans.length > 0;
       const isPaidHoliday = dayOfWeek === weekOffDay || empLeaves.has(dateStr);
 
       let dayMins = 0;
+      let dayPay = 0;
+      let dayStatus = 'ABSENT';
+      let dayOtMins = 0;
+      let hasMissedOut = false;
+
       if (hasWorked) {
         const paired = pairSessions(scans, dateStr, todayStr);
         dayMins = paired.total_minutes || 0;
+        hasMissedOut = paired.has_missed_out;
         workedMinutes += dayMins;
         presentDays++;
       }
 
       if (isPaidHoliday) {
-        // Sandwich rule: if BOTH previous day and next day are <= today AND absent, paid leave is cancelled
-        const prevDate = addDaysIso(dateStr, -1);
-        const nextDate = addDaysIso(dateStr, 1);
-        const prevAbsent = prevDate <= todayStr && !(empAtt[prevDate] && empAtt[prevDate].length > 0);
-        const nextAbsent = nextDate <= todayStr && !(empAtt[nextDate] && empAtt[nextDate].length > 0);
-        const isSandwiched = prevAbsent && nextAbsent;
-
-        if (isSandwiched) {
-          sandwichedDays++;
-          if (hasWorked) {
-            // Only normal worked hours paid, no free double leave
-            grossRaw += (dayMins / 60) * perHourRate;
-          }
-        } else {
-          // Paid holiday active!
+        if (isFuture) {
           paidLeaveDays++;
-          grossRaw += perDaySalary;
-          if (hasWorked) {
-            // Worked on paid holiday -> DOUBLE pay (paid leave + worked hours)
-            holidayWorkedDays++;
-            grossRaw += (dayMins / 60) * perHourRate;
+          dayStatus = 'PAID_LEAVE_UPCOMING';
+        } else {
+          const prevDate = addDaysIso(dateStr, -1);
+          const nextDate = addDaysIso(dateStr, 1);
+          const prevAbsent = prevDate <= todayStr && !(empAtt[prevDate] && empAtt[prevDate].length > 0);
+          const nextAbsent = nextDate <= todayStr && !(empAtt[nextDate] && empAtt[nextDate].length > 0);
+          const isSandwiched = (prevAbsent && nextAbsent) || (prevAbsent && nextDate > todayStr);
+
+          if (isSandwiched) {
+            sandwichedDays++;
+            absentDays++;
+            if (hasWorked) {
+              dayStatus = 'SANDWICH_WORKED';
+              dayPay = (dayMins / 60) * perHourRate;
+              dayOtMins = dayMins - shiftMinutes;
+            } else {
+              dayStatus = 'SANDWICH';
+            }
+          } else {
+            paidLeaveDays++;
+            dayPay = perDaySalary;
+            if (hasWorked) {
+              holidayWorkedDays++;
+              dayStatus = 'HOLIDAY_WORKED';
+              dayPay += (dayMins / 60) * perHourRate;
+              dayOtMins = dayMins; // entire shift on holiday is extra
+            } else {
+              dayStatus = 'PAID_LEAVE';
+            }
           }
         }
       } else {
         if (hasWorked) {
-          grossRaw += (dayMins / 60) * perHourRate;
+          dayStatus = 'PRESENT';
+          dayPay = (dayMins / 60) * perHourRate;
+          dayOtMins = dayMins - shiftMinutes;
         } else {
           absentDays++;
+          dayStatus = isFuture ? 'ABSENT_UPCOMING' : 'ABSENT';
         }
       }
+
+      if (dayOtMins > 0) overtimeMinutes += dayOtMins;
+      grossRaw += dayPay;
+
+      dailyBreakdown.push({
+        date: dateStr,
+        day_name: dayName,
+        status: dayStatus,
+        is_paid_holiday: isPaidHoliday,
+        worked_minutes: dayMins,
+        ot_minutes: dayOtMins,
+        has_missed_out: hasMissedOut,
+        day_pay: Math.round(dayPay * 100) / 100,
+      });
     }
 
     const grossSalary = Math.round(grossRaw);
@@ -1262,12 +1299,14 @@ async function computeMonthlySalaries(month) {
       per_hour_rate: Math.round(perHourRate * 100) / 100,
       days_in_month: daysInMonth,
       worked_minutes: workedMinutes,
+      overtime_minutes: overtimeMinutes,
       present_days: presentDays,
       absent_days: absentDays,
       paid_leave_days: paidLeaveDays,
       holiday_worked_days: holidayWorkedDays,
       sandwiched_days: sandwichedDays,
       paid_leaves_list: leaveListMap[emp.id] || [],
+      daily_breakdown: dailyBreakdown,
       gross_salary: grossSalary,
       advance_due: advanceDue,
       net_payable: netPayable,

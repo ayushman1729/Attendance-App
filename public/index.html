@@ -734,7 +734,11 @@
       </form>
 
       <div style="border-top:1px solid var(--border);padding-top:14px;">
-        <div style="font-size:0.9rem;font-weight:700;margin-bottom:8px;">Extra Advance Paid Leave Dates</div>
+        <div style="font-size:0.9rem;font-weight:700;margin-bottom:4px;">Paid Leave Calendar (click a date to toggle)</div>
+        <div style="font-size:0.74rem;color:var(--text-muted);margin-bottom:8px;">
+          Weekly off days are highlighted automatically. Tap any date to mark/unmark extra paid leave.
+        </div>
+        <div id="paidLeaveCalendar" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:12px;"></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
           <input id="plDateInput" type="date" style="flex:1;min-width:140px;" />
           <input id="plNoteInput" type="text" maxlength="100" placeholder="Reason (e.g., Festival)" style="flex:1;min-width:140px;" />
@@ -745,6 +749,34 @@
 
       <div style="display:flex;justify-content:flex-end;margin-top:16px;">
         <button id="cancelSalaryModal" class="btn btn-outline btn-sm" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Per-Employee Daily Salary Breakdown Modal -->
+  <div id="salaryDetailModal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:680px;">
+      <div class="modal-header">
+        <div id="salaryDetailTitle" class="modal-title">Daily Salary Breakdown</div>
+        <button id="closeSalaryDetailModal" class="modal-close" type="button">&times;</button>
+      </div>
+      <div id="salaryDetailSummary" style="font-size:0.84rem;color:var(--text-muted);margin-bottom:12px;"></div>
+      <div class="table-wrap" style="max-height:60vh;overflow-y:auto;">
+        <table style="font-size:0.82rem;">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Day</th>
+              <th>Status</th>
+              <th>Hours (OT / Short)</th>
+              <th>Day Pay</th>
+            </tr>
+          </thead>
+          <tbody id="salaryDetailBody"></tbody>
+        </table>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-top:14px;">
+        <button id="closeSalaryDetailBtn" class="btn btn-outline btn-sm" type="button">Close</button>
       </div>
     </div>
   </div>
