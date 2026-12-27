@@ -4,7 +4,8 @@
   "description": "Employee Attendance App with Selfie Capture, Geofencing, Mobile Lookup, Admin Dashboard & 2-Month Auto-Cleanup",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test tests/core.test.js"
   },
   "dependencies": {
     "express": "^5.1.0",

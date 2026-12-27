@@ -497,10 +497,12 @@
       repAbsent.textContent = data.summary.absent_days;
       repHours.textContent = fmtDuration(data.summary.total_minutes);
 
-      const todayIso = (() => {
-        const n = new Date();
-        return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
-      })();
+      const todayIso = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date());
 
       reportTableBody.innerHTML = data.days
         .map((d) => {

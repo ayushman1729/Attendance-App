@@ -111,7 +111,7 @@ app.get('/api/employees/lookup/:mobile', async (req, res) => {
 
     const today = getTodayDateString();
     const settings = await getSettings();
-    const pin = String(req.query.pin || '').trim();
+    const pin = String(req.headers['x-employee-pin'] || req.query.pin || '').trim();
 
     if (settings.require_pin && emp.pin && emp.pin !== pin) {
       return res.status(401).json({
@@ -220,7 +220,7 @@ app.get('/api/employees/history/:mobile', async (req, res) => {
     }
 
     const settings = await getSettings();
-    const pin = String(req.query.pin || '').trim();
+    const pin = String(req.headers['x-employee-pin'] || req.query.pin || '').trim();
     if (settings.require_pin && emp.pin && emp.pin !== pin) {
       return res.status(401).json({ error: 'Please enter your valid Employee PIN to view history.' });
     }
@@ -323,6 +323,20 @@ app.get('/api/employees/history/:mobile', async (req, res) => {
   }
 });
 
+// Serialize concurrent attendance writes per employee to prevent double IN/OUT race conditions
+const employeeAttendanceLocks = new Map();
+function withEmployeeLock(empId, fn) {
+  const prev = employeeAttendanceLocks.get(empId) || Promise.resolve();
+  const run = prev.catch(() => {}).then(fn);
+  employeeAttendanceLocks.set(empId, run);
+  run.finally(() => {
+    if (employeeAttendanceLocks.get(empId) === run) {
+      employeeAttendanceLocks.delete(empId);
+    }
+  });
+  return run;
+}
+
 // Mark attendance (photo stored in DB + disk on SQLite, strict GPS geofence)
 app.post('/api/attendance', async (req, res) => {
   try {
@@ -378,69 +392,96 @@ app.post('/api/attendance', async (req, res) => {
       return res.status(400).json({ error: 'Photo size is too large (max 5 MB).' });
     }
 
-    const filename = `att_${emp.id}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
-    if (!isPostgres) {
-      fs.writeFileSync(path.join(UPLOADS_DIR, filename), buffer);
-    }
+    const result = await withEmployeeLock(emp.id, async () => {
+      const now = new Date().toISOString();
+      const today = getTodayDateString();
 
-    const now = new Date().toISOString();
-    const today = getTodayDateString();
+      // Strict alternating IN -> OUT -> IN -> OUT (supports multiple breaks/sessions per day, blocks double IN or double OUT)
+      const todayExisting = await queryAll(
+        'SELECT type, created_at FROM attendance WHERE employee_id = ? AND date = ? ORDER BY created_at DESC LIMIT 1',
+        [emp.id, today]
+      );
+      const lastScan = todayExisting[0] || null;
+      const fmtTodayTime = (iso) =>
+        new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
 
-    // Strict alternating IN -> OUT -> IN -> OUT (supports multiple breaks/sessions per day, blocks double IN or double OUT)
-    const todayExisting = await queryAll(
-      'SELECT type, created_at FROM attendance WHERE employee_id = ? AND date = ? ORDER BY created_at DESC LIMIT 1',
-      [emp.id, today]
-    );
-    const lastScan = todayExisting[0] || null;
-    const fmtTodayTime = (iso) =>
-      new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+      if (type === 'IN' && lastScan && lastScan.type === 'IN') {
+        return {
+          status: 409,
+          body: {
+            error: `You are already checked in (since ${fmtTodayTime(lastScan.created_at)}). Please mark Check-Out first.`,
+          },
+        };
+      }
+      if (type === 'OUT' && (!lastScan || lastScan.type === 'OUT')) {
+        return {
+          status: 400,
+          body: {
+            error: lastScan
+              ? `You already checked out at ${fmtTodayTime(lastScan.created_at)}. Mark Check-In when you return.`
+              : 'Please mark Check-In first before marking Check-Out.',
+          },
+        };
+      }
 
-    if (type === 'IN' && lastScan && lastScan.type === 'IN') {
-      return res.status(409).json({
-        error: `You are already checked in (since ${fmtTodayTime(lastScan.created_at)}). Please mark Check-Out first.`,
-      });
-    }
-    if (type === 'OUT' && (!lastScan || lastScan.type === 'OUT')) {
-      return res.status(400).json({
-        error: lastScan
-          ? `You already checked out at ${fmtTodayTime(lastScan.created_at)}. Mark Check-In when you return.`
-          : 'Please mark Check-In first before marking Check-Out.',
-      });
-    }
+      // Write photo to disk ONLY after all validation passes; clean up if DB insert fails
+      const filename = `att_${emp.id}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
+      const diskPath = path.join(UPLOADS_DIR, filename);
+      let wroteToDisk = false;
+      if (!isPostgres) {
+        fs.writeFileSync(diskPath, buffer);
+        wroteToDisk = true;
+      }
 
-    const newId = await insertAndGetId(
-      `INSERT INTO attendance
-       (employee_id, employee_name, mobile, type, photo_filename, photo_data, latitude, longitude, accuracy, distance_meters, status, note, date, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PRESENT', ?, ?, ?)`,
-      [
-        emp.id,
-        emp.name,
-        emp.mobile,
-        type,
-        filename,
-        photoData,
-        lat,
-        lng,
-        Number.isFinite(accuracy) ? Math.round(accuracy) : 0,
-        distance,
-        note,
-        today,
-        now,
-      ]
-    );
+      let newId;
+      try {
+        newId = await insertAndGetId(
+          `INSERT INTO attendance
+           (employee_id, employee_name, mobile, type, photo_filename, photo_data, latitude, longitude, accuracy, distance_meters, status, note, date, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PRESENT', ?, ?, ?)`,
+          [
+            emp.id,
+            emp.name,
+            emp.mobile,
+            type,
+            filename,
+            photoData,
+            lat,
+            lng,
+            Number.isFinite(accuracy) ? Math.round(accuracy) : 0,
+            distance,
+            note,
+            today,
+            now,
+          ]
+        );
+      } catch (dbErr) {
+        if (wroteToDisk) {
+          try {
+            fs.unlinkSync(diskPath);
+          } catch (_) {}
+        }
+        throw dbErr;
+      }
 
-    res.status(201).json({
-      message: `${type === 'IN' ? 'Check-In' : 'Check-Out'} marked successfully for ${emp.name}!`,
-      record: {
-        id: newId,
-        employee_name: emp.name,
-        mobile: emp.mobile,
-        type,
-        distance_meters: distance,
-        date: today,
-        created_at: now,
-      },
+      return {
+        status: 201,
+        body: {
+          message: `${type === 'IN' ? 'Check-In' : 'Check-Out'} marked successfully for ${emp.name}!`,
+          record: {
+            id: newId,
+            employee_name: emp.name,
+            mobile: emp.mobile,
+            type,
+            distance_meters: distance,
+            date: today,
+            created_at: now,
+          },
+        },
+      };
     });
+
+    res.status(result.status).json(result.body);
   } catch (err) {
     console.error('Error marking attendance:', err);
     res.status(500).json({ error: 'Server error while saving attendance.' });
@@ -449,8 +490,21 @@ app.post('/api/attendance', async (req, res) => {
 
 // ================= ADMIN AUTH =================
 
+// Simple in-memory rate limiter for admin login (max 10 failed attempts per IP per 15 min)
+const LOGIN_RATE_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_RATE_MAX = 10;
+const adminLoginAttempts = new Map();
+
 app.post('/api/admin/login', async (req, res) => {
   try {
+    const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
+    const nowMs = Date.now();
+    const entry = adminLoginAttempts.get(ip);
+    if (entry && nowMs - entry.firstAt < LOGIN_RATE_WINDOW_MS && entry.count >= LOGIN_RATE_MAX) {
+      const waitMin = Math.ceil((LOGIN_RATE_WINDOW_MS - (nowMs - entry.firstAt)) / 60000);
+      return res.status(429).json({ error: `Too many failed login attempts. Try again in ${waitMin} min.` });
+    }
+
     const username = String(req.body.username || '').trim();
     const password = String(req.body.password || '');
 
@@ -460,8 +514,14 @@ app.post('/api/admin/login', async (req, res) => {
 
     const admin = await queryOne('SELECT * FROM admins WHERE username = ?', [username]);
     if (!admin || !verifyPassword(password, admin.password_hash)) {
+      if (!entry || nowMs - entry.firstAt >= LOGIN_RATE_WINDOW_MS) {
+        adminLoginAttempts.set(ip, { count: 1, firstAt: nowMs });
+      } else {
+        entry.count += 1;
+      }
       return res.status(401).json({ error: 'Invalid username or password.' });
     }
+    adminLoginAttempts.delete(ip);
 
     const token = crypto.randomBytes(32).toString('hex');
     const now = new Date();
@@ -645,7 +705,12 @@ app.get('/api/admin/attendance/export', requireAdmin, async (req, res) => {
       params
     );
 
-    const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const escapeCsv = (val) => {
+      let s = String(val ?? '');
+      // Prevent Excel/CSV formula injection (=, +, -, @, tab, CR)
+      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+      return `"${s.replace(/"/g, '""')}"`;
+    };
     const headers = ['ID', 'Employee Name', 'Mobile', 'Type', 'Date', 'Timestamp', 'Distance (m)', 'Latitude', 'Longitude', 'Note'];
     const lines = [headers.join(',')];
     for (const r of rows) {
@@ -1029,7 +1094,7 @@ app.get('/api/employees/advances/:mobile', async (req, res) => {
     if (!emp.active) return res.status(403).json({ error: 'Employee account is inactive.' });
 
     const settings = await getSettings();
-    const pin = String(req.query.pin || '').trim();
+    const pin = String(req.headers['x-employee-pin'] || req.query.pin || '').trim();
     if (settings.require_pin && emp.pin && emp.pin !== pin) {
       return res.status(401).json({ error: 'Valid Employee PIN required to view advances.' });
     }

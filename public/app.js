@@ -102,12 +102,30 @@ function formatINR(val) {
   return '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
 }
 
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getTodayIstIso() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
 async function loadMyAdvances(mobile) {
   if (!mobile || !empDueBadge) return;
   try {
     const pinVal = pinInput ? pinInput.value.trim() : '';
-    const qs = pinVal ? `?pin=${encodeURIComponent(pinVal)}` : '';
-    const res = await fetch(`/api/employees/advances/${encodeURIComponent(mobile)}${qs}`);
+    const headers = pinVal ? { 'x-employee-pin': pinVal } : {};
+    const res = await fetch(`/api/employees/advances/${encodeURIComponent(mobile)}`, { headers });
     if (!res.ok) return;
     const data = await res.json();
     const due = Number(data.balance_due) || 0;
@@ -129,10 +147,10 @@ async function loadMyAdvances(mobile) {
                 : '<span class="pill pill-success" style="font-size:0.68rem;">Paid</span>';
             return `
               <tr>
-                <td style="white-space:nowrap;">${e.date}</td>
+                <td style="white-space:nowrap;">${escapeHtml(e.date)}</td>
                 <td>${badge}</td>
                 <td style="font-weight:700;">${formatINR(e.amount)}</td>
-                <td style="color:var(--text-muted);">${(e.note || '—').replace(/</g, '&lt;')}</td>
+                <td style="color:var(--text-muted);">${escapeHtml(e.note || '—')}</td>
               </tr>
             `;
           })
@@ -219,8 +237,8 @@ async function loadMyHistory(mobile) {
   if (!mobile || !myHistoryCard) return;
   try {
     const pinVal = pinInput ? pinInput.value.trim() : '';
-    const qs = pinVal ? `?pin=${encodeURIComponent(pinVal)}` : '';
-    const res = await fetch(`/api/employees/history/${encodeURIComponent(mobile)}${qs}`);
+    const headers = pinVal ? { 'x-employee-pin': pinVal } : {};
+    const res = await fetch(`/api/employees/history/${encodeURIComponent(mobile)}`, { headers });
     if (!res.ok) {
       myHistoryCard.classList.add('hidden');
       return;
@@ -231,10 +249,7 @@ async function loadMyHistory(mobile) {
     if (!data.days || data.days.length === 0) {
       myHistoryBody.innerHTML = '<tr><td colspan="4" class="empty-state" style="padding:18px;">No attendance marked yet.</td></tr>';
     } else {
-      const todayIso = (() => {
-        const n = new Date();
-        return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
-      })();
+      const todayIso = getTodayIstIso();
       myHistoryBody.innerHTML = data.days
         .map((d) => {
           const dt = new Date(d.date + 'T00:00:00');
@@ -355,8 +370,8 @@ async function lookupEmployee(rawMobile) {
       if (pinInput) pinInput.focus();
       return;
     }
-    const qs = pinVal ? `?pin=${encodeURIComponent(pinVal)}` : '';
-    const res = await fetch(`/api/employees/lookup/${encodeURIComponent(digits)}${qs}`);
+    const headers = pinVal ? { 'x-employee-pin': pinVal } : {};
+    const res = await fetch(`/api/employees/lookup/${encodeURIComponent(digits)}`, { headers });
     const data = await res.json();
     if (!res.ok) {
       // Clear saved session if PIN was changed or employee was deactivated/deleted
@@ -806,7 +821,7 @@ submitAttendanceBtn.addEventListener('click', async () => {
     const data = await res.json();
 
     if (!res.ok) {
-      submitMessage.innerHTML = `<div class="emp-error">${data.error || 'Failed to mark attendance.'}</div>`;
+      submitMessage.innerHTML = `<div class="emp-error">${escapeHtml(data.error || 'Failed to mark attendance.')}</div>`;
       window.showToast(data.error || 'Failed to mark attendance.', 'error');
       submitAttendanceBtn.disabled = false;
       submitAttendanceBtn.textContent = state.type === 'OUT' ? 'Submit Check-Out' : 'Submit Check-In';
@@ -820,8 +835,8 @@ submitAttendanceBtn.addEventListener('click', async () => {
         <div class="emp-preview" style="margin-top:0;">
           <div class="emp-avatar">&#10003;</div>
           <div>
-            <div class="emp-info-name">${data.message}</div>
-            <div class="emp-info-sub">${data.record.type === 'IN' ? 'Check-In' : 'Check-Out'} at ${timeStr} • ${data.record.distance_meters}m from office</div>
+            <div class="emp-info-name">${escapeHtml(data.message)}</div>
+            <div class="emp-info-sub">${data.record.type === 'IN' ? 'Check-In' : 'Check-Out'} at ${escapeHtml(timeStr)} • ${escapeHtml(data.record.distance_meters)}m from office</div>
           </div>
         </div>
       `;

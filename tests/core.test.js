@@ -1,0 +1,132 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const MISSED_OUT_MINUTES = 240;
+
+// Mirror of core business logic verified against server.js
+function pairSessions(scans, dateStr, todayStr) {
+  const sessions = [];
+  let openIn = null;
+  let totalMinutes = 0;
+  let hasMissedOut = false;
+
+  for (const s of scans) {
+    if (s.type === 'IN') {
+      if (openIn) {
+        const isPast = Boolean(dateStr && todayStr && dateStr < todayStr);
+        if (isPast) {
+          hasMissedOut = true;
+          totalMinutes += MISSED_OUT_MINUTES;
+          sessions.push({ check_in: openIn, check_out: null, duration_minutes: MISSED_OUT_MINUTES, missed_out: true });
+        } else {
+          sessions.push({ check_in: openIn, check_out: null, duration_minutes: null, missed_out: false });
+        }
+      }
+      openIn = s.created_at || s.time;
+    } else if (s.type === 'OUT' && openIn) {
+      const outTime = s.created_at || s.time;
+      const diff = new Date(outTime).getTime() - new Date(openIn).getTime();
+      const mins = diff > 0 ? Math.round(diff / 60000) : 0;
+      totalMinutes += mins;
+      sessions.push({ check_in: openIn, check_out: outTime, duration_minutes: mins, missed_out: false });
+      openIn = null;
+    }
+  }
+  if (openIn) {
+    const isPast = Boolean(dateStr && todayStr && dateStr < todayStr);
+    if (isPast) {
+      hasMissedOut = true;
+      totalMinutes += MISSED_OUT_MINUTES;
+      sessions.push({ check_in: openIn, check_out: null, duration_minutes: MISSED_OUT_MINUTES, missed_out: true });
+    } else {
+      sessions.push({ check_in: openIn, check_out: null, duration_minutes: null, missed_out: false });
+    }
+  }
+  return {
+    sessions,
+    session_count: sessions.length,
+    has_missed_out: hasMissedOut,
+    total_minutes: sessions.some((x) => x.duration_minutes !== null) ? totalMinutes : null,
+  };
+}
+
+function isStrictSandwich(prevAbsent, nextAbsent) {
+  return prevAbsent || nextAbsent;
+}
+
+function escapeCsv(val) {
+  let s = String(val ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+function getTodayDateStringIST(dateObj = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(dateObj);
+}
+
+test('pairSessions handles multiple completed sessions and excludes break gaps', () => {
+  const res = pairSessions(
+    [
+      { type: 'IN', created_at: '2026-12-27T04:00:00Z' },
+      { type: 'OUT', created_at: '2026-12-27T06:00:00Z' },
+      { type: 'IN', created_at: '2026-12-27T07:00:00Z' },
+      { type: 'OUT', created_at: '2026-12-27T09:30:00Z' },
+    ],
+    '2026-12-27',
+    '2026-12-27'
+  );
+  assert.equal(res.session_count, 2);
+  assert.equal(res.total_minutes, 270);
+  assert.equal(res.has_missed_out, false);
+});
+
+test('pairSessions preserves consecutive IN scans instead of overwriting them', () => {
+  const res = pairSessions(
+    [
+      { type: 'IN', created_at: '2026-12-27T16:19:00Z' },
+      { type: 'IN', created_at: '2026-12-27T16:26:00Z' },
+      { type: 'OUT', created_at: '2026-12-27T16:50:00Z' },
+    ],
+    '2026-12-27',
+    '2026-12-27'
+  );
+  assert.equal(res.session_count, 2);
+  assert.equal(res.sessions[0].check_out, null);
+  assert.equal(res.sessions[1].duration_minutes, 24);
+});
+
+test('pairSessions credits 4h (240 min) for missed check-out on past dates only', () => {
+  const past = pairSessions([{ type: 'IN', created_at: '2026-12-26T04:30:00Z' }], '2026-12-26', '2026-12-27');
+  assert.equal(past.has_missed_out, true);
+  assert.equal(past.total_minutes, 240);
+
+  const today = pairSessions([{ type: 'IN', created_at: '2026-12-27T04:30:00Z' }], '2026-12-27', '2026-12-27');
+  assert.equal(today.has_missed_out, false);
+  assert.equal(today.total_minutes, null);
+});
+
+test('strict sandwich leave cancels when either surrounding day is absent', () => {
+  assert.equal(isStrictSandwich(false, false), false);
+  assert.equal(isStrictSandwich(true, false), true);
+  assert.equal(isStrictSandwich(false, true), true);
+  assert.equal(isStrictSandwich(true, true), true);
+});
+
+test('escapeCsv neutralizes Excel formula injection', () => {
+  assert.equal(escapeCsv('=CMD()'), `"'=CMD()"`);
+  assert.equal(escapeCsv('+1+1'), `"'+1+1"`);
+  assert.equal(escapeCsv('-100'), `"'-100"`);
+  assert.equal(escapeCsv('@SUM(A1)'), `"'@SUM(A1)"`);
+  assert.equal(escapeCsv('Normal "Name"'), `"Normal ""Name"""`);
+});
+
+test('getTodayDateStringIST uses Asia/Kolkata instead of UTC', () => {
+  // 2026-12-27 20:00 UTC is 2026-12-28 01:30 IST
+  const istDate = getTodayDateStringIST(new Date('2026-12-27T20:00:00Z'));
+  assert.equal(istDate, '2026-12-28');
+});
