@@ -235,6 +235,156 @@ function formatDuration(mins) {
   return h > 0 ? `${sign}${h} hr ${m} min` : `${sign}${m} min`;
 }
 
+let lastMyHistoryData = null;
+
+function renderMyHistory() {
+  if (!lastMyHistoryData || !myHistoryCard) return;
+  const data = lastMyHistoryData;
+  const fromEl = document.getElementById('myHistFrom');
+  const toEl = document.getElementById('myHistTo');
+  const fromVal = fromEl ? fromEl.value : '';
+  const toVal = toEl ? toEl.value : '';
+
+  const filteredDays = (data.days || []).filter((d) => {
+    if (fromVal && d.date < fromVal) return false;
+    if (toVal && d.date > toVal) return false;
+    return true;
+  });
+
+  let presentCount = 0;
+  let workedMins = 0;
+  let paidLeaveMins = 0;
+  for (const d of filteredDays) {
+    if (d.scan_count && d.scan_count > 0) {
+      presentCount++;
+      if (typeof d.duration_minutes === 'number') workedMins += d.duration_minutes;
+    }
+    if (d.holiday_status === 'PAID_LEAVE' || d.holiday_status === 'HOLIDAY_WORKED') {
+      paidLeaveMins += (d.shift_hours || 8) * 60;
+    }
+  }
+  const combinedMins = workedMins + paidLeaveMins;
+  const hrsText =
+    paidLeaveMins > 0
+      ? `${formatDuration(combinedMins)} (${formatDuration(workedMins)} work + ${formatDuration(paidLeaveMins)} Paid Leave)`
+      : formatDuration(workedMins);
+
+  myHistoryMeta.textContent = fromVal || toVal ? 'Filtered range' : `Last ${data.retention_days} days`;
+  myHistorySummary.innerHTML = `${escapeHtml(data.employee.name)} — Present days: <strong>${presentCount}</strong> • Total Hours: <strong style="color:var(--primary);">${hrsText}</strong>`;
+
+  if (filteredDays.length === 0) {
+    myHistoryBody.innerHTML = '<tr><td colspan="4" class="empty-state" style="padding:18px;">No records in selected date range.</td></tr>';
+  } else {
+    const todayIso = getTodayIstIso();
+    myHistoryBody.innerHTML = filteredDays
+      .map((d) => {
+        const dt = new Date(d.date + 'T00:00:00');
+        const dateLabel = dt.toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          weekday: 'short',
+        });
+        const isPast = d.date < todayIso;
+        const openTag = isPast
+          ? '<span style="color:var(--danger);font-size:0.74rem;font-weight:700;">Missed Out</span>'
+          : '<span style="color:var(--success);font-size:0.74rem;font-weight:600;">Active</span>';
+        const sessions = d.sessions && d.sessions.length > 0 ? d.sessions : [];
+        const multi = sessions.length > 1;
+        const hasOpen = sessions.some((s) => !s.check_out);
+        const inCol = multi
+          ? sessions
+              .map(
+                (s, idx) =>
+                  `<div style="white-space:nowrap;line-height:1.6;"><span style="color:var(--text-muted);font-size:0.72rem;font-weight:700;">S${idx + 1}:</span> <span style="color:var(--success);font-weight:600;">${formatTimeShort(s.check_in)}</span></div>`
+              )
+              .join('')
+          : `<span style="color:var(--success);font-weight:600;white-space:nowrap;">${formatTimeShort(d.check_in)}</span>`;
+        const outCol = multi
+          ? sessions
+              .map(
+                (s, idx) =>
+                  `<div style="white-space:nowrap;line-height:1.6;"><span style="color:var(--text-muted);font-size:0.72rem;font-weight:700;">S${idx + 1}:</span> ${
+                    s.check_out
+                      ? `<span style="color:var(--warning);font-weight:600;">${formatTimeShort(s.check_out)}</span>`
+                      : openTag
+                  }</div>`
+              )
+              .join('')
+          : hasOpen
+            ? openTag
+            : `<span style="color:var(--warning);font-weight:600;white-space:nowrap;">${formatTimeShort(d.check_out)}</span>`;
+        if (d.holiday_status === 'PAID_LEAVE' && (!d.scan_count || d.scan_count === 0)) {
+          return `
+            <tr>
+              <td style="font-weight:600;vertical-align:top;white-space:nowrap;">${dateLabel}</td>
+              <td colspan="2" style="vertical-align:top;"><span class="pill pill-primary" style="font-size:0.74rem;">Paid Leave</span></td>
+              <td style="font-weight:700;color:var(--primary);vertical-align:top;white-space:nowrap;">${d.shift_hours || 8} hr (Paid Leave)</td>
+            </tr>
+          `;
+        }
+        if (d.holiday_status === 'SANDWICH' && (!d.scan_count || d.scan_count === 0)) {
+          return `
+            <tr>
+              <td style="font-weight:600;vertical-align:top;white-space:nowrap;">${dateLabel}</td>
+              <td colspan="2" style="vertical-align:top;"><span class="pill pill-warning" style="font-size:0.74rem;">Sandwich Leave</span></td>
+              <td style="font-weight:700;color:var(--danger);vertical-align:top;white-space:nowrap;">0 hr (Cancelled)</td>
+            </tr>
+          `;
+        }
+
+        const totalCol = multi
+          ? sessions
+              .map(
+                (s) =>
+                  `<div style="white-space:nowrap;line-height:1.6;color:var(--text-muted);font-weight:600;font-size:0.8rem;">${
+                    s.check_out
+                      ? formatDuration(s.duration_minutes)
+                      : s.missed_out
+                        ? `<span style="color:var(--danger);font-size:0.74rem;font-weight:700;">${formatDuration(s.duration_minutes)} (Missed)</span>`
+                        : '<span style="color:var(--success);font-size:0.74rem;">Active</span>'
+                  }</div>`
+              )
+              .join('') +
+            `<div style="margin-top:4px;padding-top:4px;border-top:1px solid var(--border);font-weight:700;color:var(--primary);white-space:nowrap;">${
+              d.holiday_status === 'HOLIDAY_WORKED'
+                ? `${d.shift_hours || 8} hr Paid Leave + ${formatDuration(d.duration_minutes)}`
+                : `${formatDuration(d.duration_minutes)} total`
+            }</div>`
+          : d.holiday_status === 'HOLIDAY_WORKED'
+            ? `<span style="font-weight:700;color:var(--success);font-size:0.8rem;white-space:nowrap;">${d.shift_hours || 8} hr Paid Leave + ${formatDuration(d.duration_minutes)}</span>`
+            : hasOpen && isPast
+              ? `<span style="color:var(--danger);font-weight:700;font-size:0.82rem;white-space:nowrap;">${formatDuration(d.duration_minutes)} (Missed)</span>`
+              : `<span style="font-weight:700;white-space:nowrap;">${formatDuration(d.duration_minutes)}</span>`;
+        return `
+          <tr>
+            <td style="font-weight:600;vertical-align:top;white-space:nowrap;">${dateLabel}</td>
+            <td style="vertical-align:top;">${inCol}</td>
+            <td style="vertical-align:top;">${outCol}</td>
+            <td style="vertical-align:top;">${totalCol}</td>
+          </tr>
+        `;
+      })
+      .join('');
+  }
+  myHistoryCard.classList.remove('hidden');
+}
+
+// Wire date range filter inputs for My Attendance History
+['myHistFrom', 'myHistTo'].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('change', renderMyHistory);
+});
+const myHistResetBtn = document.getElementById('myHistResetBtn');
+if (myHistResetBtn) {
+  myHistResetBtn.addEventListener('click', () => {
+    const f = document.getElementById('myHistFrom');
+    const t = document.getElementById('myHistTo');
+    if (f) f.value = '';
+    if (t) t.value = '';
+    renderMyHistory();
+  });
+}
+
 async function loadMyHistory(mobile) {
   if (!mobile || !myHistoryCard) return;
   try {
@@ -245,104 +395,8 @@ async function loadMyHistory(mobile) {
       myHistoryCard.classList.add('hidden');
       return;
     }
-    const data = await res.json();
-    myHistoryMeta.textContent = `Last ${data.retention_days} days`;
-    myHistorySummary.textContent = `${data.employee.name} — Total present days: ${data.total_days_present}`;
-    if (!data.days || data.days.length === 0) {
-      myHistoryBody.innerHTML = '<tr><td colspan="4" class="empty-state" style="padding:18px;">No attendance marked yet.</td></tr>';
-    } else {
-      const todayIso = getTodayIstIso();
-      myHistoryBody.innerHTML = data.days
-        .map((d) => {
-          const dt = new Date(d.date + 'T00:00:00');
-          const dateLabel = dt.toLocaleDateString('en-IN', {
-            day: '2-digit',
-            month: 'short',
-            weekday: 'short',
-          });
-          const isPast = d.date < todayIso;
-          const openTag = isPast
-            ? '<span style="color:var(--danger);font-size:0.74rem;font-weight:700;">Missed Out</span>'
-            : '<span style="color:var(--success);font-size:0.74rem;font-weight:600;">Active</span>';
-          const sessions = d.sessions && d.sessions.length > 0 ? d.sessions : [];
-          const multi = sessions.length > 1;
-          const hasOpen = sessions.some((s) => !s.check_out);
-          const inCol = multi
-            ? sessions
-                .map(
-                  (s, idx) =>
-                    `<div style="white-space:nowrap;line-height:1.6;"><span style="color:var(--text-muted);font-size:0.72rem;font-weight:700;">S${idx + 1}:</span> <span style="color:var(--success);font-weight:600;">${formatTimeShort(s.check_in)}</span></div>`
-                )
-                .join('')
-            : `<span style="color:var(--success);font-weight:600;white-space:nowrap;">${formatTimeShort(d.check_in)}</span>`;
-          const outCol = multi
-            ? sessions
-                .map(
-                  (s, idx) =>
-                    `<div style="white-space:nowrap;line-height:1.6;"><span style="color:var(--text-muted);font-size:0.72rem;font-weight:700;">S${idx + 1}:</span> ${
-                      s.check_out
-                        ? `<span style="color:var(--warning);font-weight:600;">${formatTimeShort(s.check_out)}</span>`
-                        : openTag
-                    }</div>`
-                )
-                .join('')
-            : hasOpen
-              ? openTag
-              : `<span style="color:var(--warning);font-weight:600;white-space:nowrap;">${formatTimeShort(d.check_out)}</span>`;
-          if (d.holiday_status === 'PAID_LEAVE' && (!d.scan_count || d.scan_count === 0)) {
-            return `
-              <tr>
-                <td style="font-weight:600;vertical-align:top;white-space:nowrap;">${dateLabel}</td>
-                <td colspan="2" style="vertical-align:top;"><span class="pill pill-primary" style="font-size:0.74rem;">Paid Leave</span></td>
-                <td style="font-weight:700;color:var(--primary);vertical-align:top;white-space:nowrap;">${d.shift_hours || 8} hr (Paid Leave)</td>
-              </tr>
-            `;
-          }
-          if (d.holiday_status === 'SANDWICH' && (!d.scan_count || d.scan_count === 0)) {
-            return `
-              <tr>
-                <td style="font-weight:600;vertical-align:top;white-space:nowrap;">${dateLabel}</td>
-                <td colspan="2" style="vertical-align:top;"><span class="pill pill-warning" style="font-size:0.74rem;">Sandwich Leave</span></td>
-                <td style="font-weight:700;color:var(--danger);vertical-align:top;white-space:nowrap;">0 hr (Cancelled)</td>
-              </tr>
-            `;
-          }
-
-          const totalCol = multi
-            ? sessions
-                .map(
-                  (s) =>
-                    `<div style="white-space:nowrap;line-height:1.6;color:var(--text-muted);font-weight:600;font-size:0.8rem;">${
-                      s.check_out
-                        ? formatDuration(s.duration_minutes)
-                        : s.missed_out
-                          ? `<span style="color:var(--danger);font-size:0.74rem;font-weight:700;">${formatDuration(s.duration_minutes)} (Missed)</span>`
-                          : '<span style="color:var(--success);font-size:0.74rem;">Active</span>'
-                    }</div>`
-                )
-                .join('') +
-              `<div style="margin-top:4px;padding-top:4px;border-top:1px solid var(--border);font-weight:700;color:var(--primary);white-space:nowrap;">${
-                d.holiday_status === 'HOLIDAY_WORKED'
-                  ? `${d.shift_hours || 8} hr Paid Leave + ${formatDuration(d.duration_minutes)}`
-                  : `${formatDuration(d.duration_minutes)} total`
-              }</div>`
-            : d.holiday_status === 'HOLIDAY_WORKED'
-              ? `<span style="font-weight:700;color:var(--success);font-size:0.8rem;white-space:nowrap;">${d.shift_hours || 8} hr Paid Leave + ${formatDuration(d.duration_minutes)}</span>`
-              : hasOpen && isPast
-                ? `<span style="color:var(--danger);font-weight:700;font-size:0.82rem;white-space:nowrap;">${formatDuration(d.duration_minutes)} (Missed)</span>`
-                : `<span style="font-weight:700;white-space:nowrap;">${formatDuration(d.duration_minutes)}</span>`;
-          return `
-            <tr>
-              <td style="font-weight:600;vertical-align:top;white-space:nowrap;">${dateLabel}</td>
-              <td style="vertical-align:top;">${inCol}</td>
-              <td style="vertical-align:top;">${outCol}</td>
-              <td style="vertical-align:top;">${totalCol}</td>
-            </tr>
-          `;
-        })
-        .join('');
-    }
-    myHistoryCard.classList.remove('hidden');
+    lastMyHistoryData = await res.json();
+    renderMyHistory();
   } catch (_) {
     myHistoryCard.classList.add('hidden');
   }
