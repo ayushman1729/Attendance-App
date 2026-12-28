@@ -422,10 +422,7 @@ function renderMyHistory() {
       : formatDuration(workedMins);
 
   updateRangeBtnLabel();
-  const viewMonthName = fromVal
-    ? new Date(fromVal + 'T00:00:00').toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
-    : `Last ${data.retention_days} days`;
-  myHistoryMeta.textContent = fromVal && toVal && fromVal.slice(0, 7) === toVal.slice(0, 7) ? viewMonthName : 'Custom range';
+  if (myHistoryMeta) myHistoryMeta.textContent = '';
   myHistorySummary.innerHTML =
     `<div>${escapeHtml(data.employee.name)} — Present days: <strong>${presentCount}</strong></div>` +
     `<div style="margin-top:3px;">Total Hours: <strong style="color:var(--primary);font-size:0.96rem;">${hrsText}</strong></div>`;

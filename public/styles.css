@@ -5,9 +5,9 @@
   --border: #e2e8f0;
   --text: #0f172a;
   --text-muted: #64748b;
-  --primary: #4f46e5;
-  --primary-hover: #4338ca;
-  --primary-soft: #eef2ff;
+  --primary: #2f5d8a;
+  --primary-hover: #254b70;
+  --primary-soft: #eef4fa;
   --success: #059669;
   --success-soft: #ecfdf5;
   --danger: #dc2626;
@@ -1006,13 +1006,13 @@ th {
   background: #f1f5f9;
 }
 .cal-day.cal-in-range {
-  background: #eef2ff;
-  color: #4f46e5;
+  background: #eef4fa;
+  color: #2f5d8a;
   border-radius: 6px;
 }
 .cal-day.cal-edge {
-  background: #4f46e5;
+  background: #2f5d8a;
   color: #ffffff;
   font-weight: 700;
-  box-shadow: 0 2px 6px rgba(79, 70, 229, 0.35);
+  box-shadow: 0 2px 6px rgba(47, 93, 138, 0.28);
 }
