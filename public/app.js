@@ -132,7 +132,8 @@ async function loadMyAdvances(mobile) {
     empDueBadge.textContent = formatINR(due);
     empDueBadge.style.color = due > 0 ? 'var(--danger)' : 'var(--success)';
     if (myAdvSummary) {
-      myAdvSummary.textContent = `Taken: ${formatINR(data.total_given)} • Paid: ${formatINR(data.total_paid)} • Due: ${formatINR(due)}`;
+      myAdvSummary.textContent = `Total Due: ${formatINR(due)}`;
+      myAdvSummary.style.color = due > 0 ? 'var(--danger)' : 'var(--success)';
     }
     if (myAdvanceBody) {
       const entries = data.entries || [];
