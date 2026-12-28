@@ -233,7 +233,7 @@ function drawSunCard(t) {
     p = (t - start) / (end - start);
   }
   const x = 20 + 280 * p;
-  const y = 115 - 360 * p * (1 - p);
+  const y = 114 - 240 * p * (1 - p);
   sun.setAttribute('transform', `translate(${x} ${y})`);
   moon.setAttribute('transform', `translate(${x} ${y})`);
   sun.style.display = isDay ? '' : 'none';
@@ -308,8 +308,8 @@ async function loadPublicConfig() {
       scLng = Number(data.office_lng);
       if (!scAnim) drawSunCard(Date.now());
     }
-    officeBadge.textContent = `${data.office_name} • Max ${data.allowed_radius_meters}m`;
-    retentionBadge.textContent = `Auto-delete: ${data.retention_days} days`;
+    if (officeBadge) officeBadge.textContent = data.office_name;
+    if (retentionBadge) retentionBadge.textContent = `Auto-delete: ${data.retention_days} days`;
     radiusHint.textContent = `Max ${data.allowed_radius_meters}m`;
     if (data.require_pin) {
       pinWrapper.classList.remove('hidden');

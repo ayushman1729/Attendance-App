@@ -153,8 +153,8 @@ body {
 .sc-svg {
   display: block;
   width: calc(100% + 44px);
-  height: 128px;
-  margin: -12px -22px 0;
+  height: 148px;
+  margin: -34px -22px 0;
   pointer-events: none;
 }
 
