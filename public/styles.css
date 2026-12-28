@@ -889,24 +889,24 @@ th {
   }
   #myHistoryCard table,
   #myAdvancePanel table {
-    font-size: 0.78rem !important;
+    font-size: 0.84rem !important;
   }
   #myHistoryCard th,
   #myHistoryCard td,
   #myAdvancePanel th,
   #myAdvancePanel td {
-    padding: 8px 5px !important;
-    line-height: 1.38;
+    padding: 9px 6px !important;
+    line-height: 1.42;
   }
   #myHistoryCard th,
   #myAdvancePanel th {
-    font-size: 0.68rem;
+    font-size: 0.72rem;
     letter-spacing: 0.02em;
   }
   #myHistoryCard .pill,
   #myAdvancePanel .pill {
-    padding: 3px 7px;
-    font-size: 0.7rem !important;
+    padding: 4px 8px;
+    font-size: 0.74rem !important;
   }
   #myAdvancePanel {
     padding: 10px 8px !important;
