@@ -138,19 +138,17 @@ async function loadMyAdvances(mobile) {
     if (myAdvanceBody) {
       const entries = data.entries || [];
       if (entries.length === 0) {
-        myAdvanceBody.innerHTML = '<tr><td colspan="4" class="empty-state" style="padding:12px;">No advance entries yet.</td></tr>';
+        myAdvanceBody.innerHTML = '<tr><td colspan="3" class="empty-state" style="padding:12px;">No advance entries yet.</td></tr>';
       } else {
         myAdvanceBody.innerHTML = entries
           .map((e) => {
-            const badge =
-              e.type === 'GIVEN'
-                ? '<span class="pill pill-danger" style="font-size:0.68rem;">Taken</span>'
-                : '<span class="pill pill-success" style="font-size:0.68rem;">Paid</span>';
+            const isPaid = e.type === 'PAID';
+            const amtColor = isPaid ? 'var(--success)' : 'var(--text)';
+            const amtText = isPaid ? `−${formatINR(e.amount)}` : formatINR(e.amount);
             return `
               <tr>
                 <td style="white-space:nowrap;">${escapeHtml(e.date)}</td>
-                <td>${badge}</td>
-                <td style="font-weight:700;">${formatINR(e.amount)}</td>
+                <td style="font-weight:700;color:${amtColor};white-space:nowrap;">${amtText}</td>
                 <td style="color:var(--text-muted);">${escapeHtml(e.note || '—')}</td>
               </tr>
             `;
