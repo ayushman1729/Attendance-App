@@ -982,7 +982,7 @@
           const workingDays = Math.max(0, r.days_in_month - r.paid_leave_days);
           const monthSub = `<div style="font-size:0.7rem;color:var(--text-muted);">${workingDays} working of ${r.days_in_month}</div>`;
           const sandwichNote = r.sandwiched_days > 0 ? `<div style="font-size:0.7rem;color:var(--danger);font-weight:600;">${r.sandwiched_days} sandwich (₹0)</div>` : '';
-          const doubleNote = r.holiday_worked_days > 0 ? `<div style="font-size:0.7rem;color:var(--success);font-weight:600;">${r.holiday_worked_days} double</div>` : '';
+          const doubleNote = r.holiday_worked_days > 0 ? `<div style="font-size:0.7rem;color:var(--success);font-weight:600;">${r.holiday_worked_days} holiday + work</div>` : '';
           const netColor = r.net_payable < 0 ? 'var(--danger)' : 'var(--success)';
 
           const paidLeaveBadge = r.paid_leave_credit_minutes > 0
