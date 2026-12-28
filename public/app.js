@@ -269,7 +269,9 @@ function renderMyHistory() {
       : formatDuration(workedMins);
 
   myHistoryMeta.textContent = fromVal || toVal ? 'Filtered range' : `Last ${data.retention_days} days`;
-  myHistorySummary.innerHTML = `${escapeHtml(data.employee.name)} — Present days: <strong>${presentCount}</strong> • Total Hours: <strong style="color:var(--primary);">${hrsText}</strong>`;
+  myHistorySummary.innerHTML =
+    `<div>${escapeHtml(data.employee.name)} — Present days: <strong>${presentCount}</strong></div>` +
+    `<div style="margin-top:3px;">Total Hours: <strong style="color:var(--primary);font-size:0.94rem;">${hrsText}</strong></div>`;
 
   if (filteredDays.length === 0) {
     myHistoryBody.innerHTML = '<tr><td colspan="4" class="empty-state" style="padding:18px;">No records in selected date range.</td></tr>';
