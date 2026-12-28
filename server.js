@@ -1402,6 +1402,7 @@ async function computeMonthlySalaries(month) {
     let presentDays = 0;
     let absentDays = 0;
     let paidLeaveDays = 0;
+    let paidLeaveCreditDays = 0;
     let holidayWorkedDays = 0;
     let sandwichedDays = 0;
     let grossRaw = 0;
@@ -1455,6 +1456,7 @@ async function computeMonthlySalaries(month) {
               dayStatus = 'SANDWICH';
             }
           } else {
+            paidLeaveCreditDays++;
             dayPay = perDaySalary;
             if (hasWorked) {
               holidayWorkedDays++;
@@ -1517,6 +1519,8 @@ async function computeMonthlySalaries(month) {
       present_days: presentDays,
       absent_days: absentDays,
       paid_leave_days: paidLeaveDays,
+      paid_leave_credit_days: paidLeaveCreditDays,
+      paid_leave_credit_minutes: paidLeaveCreditDays * shiftMinutes,
       holiday_worked_days: holidayWorkedDays,
       sandwiched_days: sandwichedDays,
       paid_leaves_list: leaveListMap[emp.id] || [],

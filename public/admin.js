@@ -983,6 +983,9 @@
           const doubleNote = r.holiday_worked_days > 0 ? `<div style="font-size:0.7rem;color:var(--success);font-weight:600;">${r.holiday_worked_days} double</div>` : '';
           const netColor = r.net_payable < 0 ? 'var(--danger)' : 'var(--success)';
 
+          const paidLeaveBadge = r.paid_leave_credit_minutes > 0
+            ? `<div style="font-size:0.7rem;color:var(--primary);font-weight:600;">+ ${fmtDuration(r.paid_leave_credit_minutes)} Paid Leave</div>`
+            : '';
           const otBadge = r.overtime_minutes > 0
             ? `<div style="font-size:0.7rem;color:var(--success);font-weight:600;">+${fmtDuration(r.overtime_minutes)} OT</div>`
             : '';
@@ -1006,7 +1009,7 @@
                 <span style="color:var(--primary);font-weight:600;">${r.paid_leave_days}L</span>
                 ${monthSub}${doubleNote}${sandwichNote}
               </td>
-              <td style="font-weight:600;">${fmtDuration(r.worked_minutes)}${otBadge}</td>
+              <td style="font-weight:600;">${fmtDuration(r.worked_minutes)}${paidLeaveBadge}${otBadge}</td>
               <td style="font-weight:700;color:var(--primary);">${fmtINR(r.gross_salary)}</td>
               <td style="font-weight:600;color:${r.advance_due > 0 ? 'var(--danger)' : 'var(--text-muted)'};">${fmtINR(r.advance_due)}</td>
               <td style="font-weight:700;color:${netColor};">${fmtINR(r.net_payable)}</td>
