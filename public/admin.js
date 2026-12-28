@@ -514,12 +514,60 @@
             : '<span style="color:var(--success);font-size:0.74rem;font-weight:600;">Active</span>';
 
           let badge = '<span class="pill" style="background:var(--bg);color:var(--text-muted);">Upcoming</span>';
-          if (d.status === 'PRESENT') {
+          if (d.holiday_status === 'PAID_LEAVE') {
+            badge = '<span class="pill pill-primary">Paid Leave</span>';
+          } else if (d.holiday_status === 'PAID_LEAVE_UPCOMING') {
+            badge = '<span class="pill pill-primary" style="opacity:0.7;">Paid Leave</span>';
+          } else if (d.holiday_status === 'SANDWICH') {
+            badge = '<span class="pill pill-warning">Sandwich Leave</span>';
+          } else if (d.holiday_status === 'SANDWICH_WORKED') {
+            badge = '<span class="pill pill-warning">Sandwich (Work Only)</span>';
+          } else if (d.holiday_status === 'HOLIDAY_WORKED') {
+            badge = '<span class="pill pill-success">Holiday + Work</span>';
+          } else if (d.status === 'PRESENT') {
             badge = hasOpen && isPast
               ? '<span class="pill pill-warning">Missed Out</span>'
               : '<span class="pill pill-success">Present</span>';
+          } else if (d.status === 'ABSENT') {
+            badge = '<span class="pill pill-danger">Absent</span>';
           }
-          if (d.status === 'ABSENT') badge = '<span class="pill pill-danger">Absent</span>';
+
+          if (d.holiday_status === 'PAID_LEAVE' && (!d.scan_count || d.scan_count === 0)) {
+            return `
+              <tr>
+                <td style="font-weight:600;vertical-align:top;white-space:nowrap;">${d.date}</td>
+                <td style="vertical-align:top;">${d.day_name}</td>
+                <td style="vertical-align:top;">${badge}</td>
+                <td style="vertical-align:top;">—</td>
+                <td style="vertical-align:top;">—</td>
+                <td style="vertical-align:top;font-weight:700;color:var(--primary);white-space:nowrap;">${d.shift_hours || 8} hr (Paid Leave)</td>
+              </tr>
+            `;
+          }
+          if (d.holiday_status === 'PAID_LEAVE_UPCOMING' && (!d.scan_count || d.scan_count === 0)) {
+            return `
+              <tr>
+                <td style="font-weight:600;vertical-align:top;white-space:nowrap;">${d.date}</td>
+                <td style="vertical-align:top;">${d.day_name}</td>
+                <td style="vertical-align:top;">${badge}</td>
+                <td style="vertical-align:top;">—</td>
+                <td style="vertical-align:top;">—</td>
+                <td style="vertical-align:top;color:var(--text-muted);white-space:nowrap;">${d.shift_hours || 8} hr (Upcoming)</td>
+              </tr>
+            `;
+          }
+          if (d.holiday_status === 'SANDWICH' && (!d.scan_count || d.scan_count === 0)) {
+            return `
+              <tr>
+                <td style="font-weight:600;vertical-align:top;white-space:nowrap;">${d.date}</td>
+                <td style="vertical-align:top;">${d.day_name}</td>
+                <td style="vertical-align:top;">${badge}</td>
+                <td style="vertical-align:top;">—</td>
+                <td style="vertical-align:top;">—</td>
+                <td style="vertical-align:top;font-weight:700;color:var(--danger);white-space:nowrap;">0 hr (Cancelled)</td>
+              </tr>
+            `;
+          }
 
           const multi = sessions.length > 1;
           const inCol = multi
@@ -564,10 +612,16 @@
                     }</div>`
                 )
                 .join('') +
-              `<div style="margin-top:4px;padding-top:4px;border-top:1px solid var(--border);font-weight:700;color:var(--primary);white-space:nowrap;">${fmtDuration(d.duration_minutes)} total</div>${manualBtn}`
-            : hasOpen && isPast
-              ? `<span style="color:var(--danger);font-weight:700;font-size:0.82rem;white-space:nowrap;">${fmtDuration(d.duration_minutes)} (Missed)</span>${manualBtn}`
-              : `<span style="font-weight:700;white-space:nowrap;">${fmtDuration(d.duration_minutes)}</span>${manualBtn}`;
+              `<div style="margin-top:4px;padding-top:4px;border-top:1px solid var(--border);font-weight:700;color:var(--primary);white-space:nowrap;">${
+                d.holiday_status === 'HOLIDAY_WORKED'
+                  ? `${d.shift_hours || 8} hr Paid Leave + ${fmtDuration(d.duration_minutes)}`
+                  : `${fmtDuration(d.duration_minutes)} total`
+              }</div>${manualBtn}`
+            : d.holiday_status === 'HOLIDAY_WORKED'
+              ? `<span style="font-weight:700;color:var(--success);font-size:0.82rem;white-space:nowrap;">${d.shift_hours || 8} hr Paid Leave + ${fmtDuration(d.duration_minutes)}</span>${manualBtn}`
+              : hasOpen && isPast
+                ? `<span style="color:var(--danger);font-weight:700;font-size:0.82rem;white-space:nowrap;">${fmtDuration(d.duration_minutes)} (Missed)</span>${manualBtn}`
+                : `<span style="font-weight:700;white-space:nowrap;">${fmtDuration(d.duration_minutes)}</span>${manualBtn}`;
           return `
             <tr>
               <td style="font-weight:600;vertical-align:top;white-space:nowrap;">${d.date}</td>

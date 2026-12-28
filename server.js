@@ -756,6 +756,8 @@ app.get('/api/admin/report', requireAdmin, async (req, res) => {
     const daysInMonth = new Date(yearNum, monthNum, 0).getDate();
     const fromDate = `${month}-01`;
     const toDate = `${month}-${String(daysInMonth).padStart(2, '0')}`;
+    const queryFrom = addDaysIso(fromDate, -1);
+    const queryTo = addDaysIso(toDate, 1);
     const todayStr = getTodayDateString();
 
     if (!employeeId) {
@@ -763,17 +765,25 @@ app.get('/api/admin/report', requireAdmin, async (req, res) => {
     }
 
     const emp = await queryOne(
-      'SELECT id, employee_code, name, mobile, department FROM employees WHERE id = ?',
+      'SELECT id, employee_code, name, mobile, department, shift_hours, week_off_day FROM employees WHERE id = ?',
       [employeeId]
     );
     if (!emp) {
       return res.status(404).json({ error: 'Employee not found.' });
     }
 
+    const shiftHours = Math.max(1, Number(emp.shift_hours) || 8);
+    const weekOffDay = emp.week_off_day === null || emp.week_off_day === undefined ? -1 : parseInt(emp.week_off_day, 10);
+
     const records = await queryAll(
-      'SELECT id, type, date, created_at, distance_meters, note FROM attendance WHERE employee_id = ? AND date >= ? AND date <= ? ORDER BY created_at ASC',
+      'SELECT id, type, date, created_at, distance_meters, note FROM attendance WHERE employee_id = ? AND date >= ? AND date <= ? ORDER BY date ASC, created_at ASC, id ASC',
+      [employeeId, queryFrom, queryTo]
+    );
+    const extraLeaves = await queryAll(
+      'SELECT date FROM paid_leaves WHERE employee_id = ? AND date >= ? AND date <= ?',
       [employeeId, fromDate, toDate]
     );
+    const extraLeaveSet = new Set(extraLeaves.map((l) => l.date));
 
     const byDate = {};
     for (const r of records) {
@@ -784,23 +794,29 @@ app.get('/api/admin/report', requireAdmin, async (req, res) => {
     const days = [];
     let presentDays = 0;
     let absentDays = 0;
+    let paidLeaveDays = 0;
     let totalMinutes = 0;
 
     for (let day = 1; day <= daysInMonth; day++) {
       const dateStr = `${month}-${String(day).padStart(2, '0')}`;
       const dt = new Date(yearNum, monthNum - 1, day);
+      const dayOfWeek = dt.getDay();
       const dayName = dt.toLocaleDateString('en-IN', { weekday: 'short' });
       const scans = byDate[dateStr];
+      const hasWorked = Boolean(scans && scans.length > 0);
       const isFuture = dateStr > todayStr;
+      const isPaidHoliday = dayOfWeek === weekOffDay || extraLeaveSet.has(dateStr);
 
       let status = 'FUTURE';
+      let holidayStatus = null;
       let durationMinutes = null;
       let firstIn = null;
       let lastOut = null;
       let sessionCount = 0;
       let sessionsList = [];
       let hasMissedOut = false;
-      if (scans && scans.length > 0) {
+
+      if (hasWorked) {
         status = 'PRESENT';
         presentDays++;
         const paired = pairSessions(scans, dateStr, todayStr);
@@ -811,7 +827,41 @@ app.get('/api/admin/report', requireAdmin, async (req, res) => {
         sessionsList = paired.sessions;
         hasMissedOut = paired.has_missed_out;
         if (durationMinutes !== null) totalMinutes += durationMinutes;
-      } else if (!isFuture) {
+      }
+
+      if (isPaidHoliday) {
+        if (isFuture) {
+          paidLeaveDays++;
+          holidayStatus = 'PAID_LEAVE_UPCOMING';
+          if (!hasWorked) status = 'PAID_LEAVE_UPCOMING';
+        } else {
+          const prevDate = addDaysIso(dateStr, -1);
+          const nextDate = addDaysIso(dateStr, 1);
+          const prevAbsent = prevDate <= todayStr && !(byDate[prevDate] && byDate[prevDate].length > 0);
+          const nextAbsent = nextDate <= todayStr && !(byDate[nextDate] && byDate[nextDate].length > 0);
+          const isSandwiched = prevAbsent || nextAbsent;
+          paidLeaveDays++;
+
+          if (isSandwiched) {
+            if (hasWorked) {
+              holidayStatus = 'SANDWICH_WORKED';
+            } else {
+              holidayStatus = 'SANDWICH';
+              status = 'SANDWICH';
+              durationMinutes = 0;
+            }
+          } else {
+            totalMinutes += shiftHours * 60;
+            if (hasWorked) {
+              holidayStatus = 'HOLIDAY_WORKED';
+            } else {
+              holidayStatus = 'PAID_LEAVE';
+              status = 'PAID_LEAVE';
+              durationMinutes = shiftHours * 60;
+            }
+          }
+        }
+      } else if (!hasWorked && !isFuture) {
         status = 'ABSENT';
         absentDays++;
       }
@@ -820,6 +870,8 @@ app.get('/api/admin/report', requireAdmin, async (req, res) => {
         date: dateStr,
         day_name: dayName,
         status,
+        holiday_status: holidayStatus,
+        shift_hours: shiftHours,
         check_in: firstIn,
         check_out: lastOut,
         duration_minutes: durationMinutes,
@@ -836,6 +888,7 @@ app.get('/api/admin/report', requireAdmin, async (req, res) => {
       summary: {
         present_days: presentDays,
         absent_days: absentDays,
+        paid_leave_days: paidLeaveDays,
         total_minutes: totalMinutes,
       },
       days,
