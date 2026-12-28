@@ -236,13 +236,166 @@ function formatDuration(mins) {
 
 let lastMyHistoryData = null;
 
+function getCurrentMonthRangeIst() {
+  const today = getTodayIstIso(); // YYYY-MM-DD
+  const [y, m] = today.split('-').map(Number);
+  const lastDay = new Date(y, m, 0).getDate();
+  return {
+    from: `${y}-${String(m).padStart(2, '0')}-01`,
+    to: `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`,
+    year: y,
+    month: m - 1, // 0-indexed
+  };
+}
+
+function fmtShortDateLabel(iso) {
+  if (!iso) return '';
+  const dt = new Date(iso + 'T00:00:00');
+  return dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+}
+
+const initHistRange = getCurrentMonthRangeIst();
+let histRange = { from: initHistRange.from, to: initHistRange.to };
+let calViewYear = initHistRange.year;
+let calViewMonth = initHistRange.month;
+let calDraftStart = initHistRange.from;
+let calDraftEnd = initHistRange.to;
+
+function updateRangeBtnLabel() {
+  const lbl = document.getElementById('myHistRangeLabel');
+  if (!lbl) return;
+  if (histRange.from && histRange.to) {
+    lbl.textContent = `${fmtShortDateLabel(histRange.from)} – ${fmtShortDateLabel(histRange.to)}`;
+  } else if (histRange.from) {
+    lbl.textContent = `From ${fmtShortDateLabel(histRange.from)}`;
+  } else {
+    lbl.textContent = 'Select date range';
+  }
+}
+
+function renderCalRangePicker() {
+  const titleEl = document.getElementById('calMonthTitle');
+  const hintEl = document.getElementById('calHint');
+  const gridEl = document.getElementById('calGrid');
+  if (!titleEl || !gridEl) return;
+
+  const viewDt = new Date(calViewYear, calViewMonth, 1);
+  titleEl.textContent = viewDt.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  if (hintEl) {
+    if (calDraftStart && !calDraftEnd) {
+      hintEl.textContent = `Start: ${fmtShortDateLabel(calDraftStart)} — now select end date`;
+    } else if (calDraftStart && calDraftEnd) {
+      hintEl.textContent = `${fmtShortDateLabel(calDraftStart)} – ${fmtShortDateLabel(calDraftEnd)}`;
+    } else {
+      hintEl.textContent = 'Select start date';
+    }
+  }
+
+  const firstDow = viewDt.getDay();
+  const dim = new Date(calViewYear, calViewMonth + 1, 0).getDate();
+  const ym = `${calViewYear}-${String(calViewMonth + 1).padStart(2, '0')}`;
+  let html = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d) => `<div class="cal-dow">${d}</div>`).join('');
+  for (let i = 0; i < firstDow; i++) html += '<div></div>';
+
+  for (let day = 1; day <= dim; day++) {
+    const ds = `${ym}-${String(day).padStart(2, '0')}`;
+    const cls = ['cal-day'];
+    const isStart = calDraftStart && ds === calDraftStart;
+    const isEnd = calDraftEnd && ds === calDraftEnd;
+    if (isStart || isEnd) cls.push('cal-edge');
+    else if (calDraftStart && calDraftEnd && ds > calDraftStart && ds < calDraftEnd) cls.push('cal-in-range');
+    html += `<button type="button" class="${cls.join(' ')}" data-range-date="${ds}">${day}</button>`;
+  }
+
+  gridEl.innerHTML = html;
+  gridEl.querySelectorAll('[data-range-date]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const picked = btn.dataset.rangeDate;
+      if (!calDraftStart || (calDraftStart && calDraftEnd)) {
+        calDraftStart = picked;
+        calDraftEnd = '';
+      } else {
+        if (picked < calDraftStart) {
+          calDraftEnd = calDraftStart;
+          calDraftStart = picked;
+        } else {
+          calDraftEnd = picked;
+        }
+      }
+      renderCalRangePicker();
+    });
+  });
+}
+
+(function wireHistoryRangePicker() {
+  const btn = document.getElementById('myHistRangeBtn');
+  const panel = document.getElementById('myHistCalPanel');
+  const prevBtn = document.getElementById('calPrevMonth');
+  const nextBtn = document.getElementById('calNextMonth');
+  const cancelBtn = document.getElementById('calCancelBtn');
+  const setBtn = document.getElementById('calSetBtn');
+
+  updateRangeBtnLabel();
+
+  if (btn && panel) {
+    btn.addEventListener('click', () => {
+      const isHidden = panel.classList.contains('hidden');
+      if (isHidden) {
+        calDraftStart = histRange.from;
+        calDraftEnd = histRange.to;
+        if (histRange.from) {
+          const [y, m] = histRange.from.split('-').map(Number);
+          calViewYear = y;
+          calViewMonth = m - 1;
+        }
+        renderCalRangePicker();
+        panel.classList.remove('hidden');
+      } else {
+        panel.classList.add('hidden');
+      }
+    });
+  }
+  if (prevBtn) {
+    prevBtn.addEventListener('click', () => {
+      calViewMonth--;
+      if (calViewMonth < 0) {
+        calViewMonth = 11;
+        calViewYear--;
+      }
+      renderCalRangePicker();
+    });
+  }
+  if (nextBtn) {
+    nextBtn.addEventListener('click', () => {
+      calViewMonth++;
+      if (calViewMonth > 11) {
+        calViewMonth = 0;
+        calViewYear++;
+      }
+      renderCalRangePicker();
+    });
+  }
+  if (cancelBtn && panel) {
+    cancelBtn.addEventListener('click', () => panel.classList.add('hidden'));
+  }
+  if (setBtn && panel) {
+    setBtn.addEventListener('click', () => {
+      if (calDraftStart && !calDraftEnd) calDraftEnd = calDraftStart;
+      if (calDraftStart && calDraftEnd) {
+        histRange = { from: calDraftStart, to: calDraftEnd };
+        updateRangeBtnLabel();
+        renderMyHistory();
+      }
+      panel.classList.add('hidden');
+    });
+  }
+})();
+
 function renderMyHistory() {
   if (!lastMyHistoryData || !myHistoryCard) return;
   const data = lastMyHistoryData;
-  const fromEl = document.getElementById('myHistFrom');
-  const toEl = document.getElementById('myHistTo');
-  const fromVal = fromEl ? fromEl.value : '';
-  const toVal = toEl ? toEl.value : '';
+  const fromVal = histRange.from;
+  const toVal = histRange.to;
 
   const filteredDays = (data.days || []).filter((d) => {
     if (fromVal && d.date < fromVal) return false;
@@ -268,10 +421,14 @@ function renderMyHistory() {
       ? `${formatDuration(combinedMins)} (${formatDuration(workedMins)} work + ${formatDuration(paidLeaveMins)} Paid Leave)`
       : formatDuration(workedMins);
 
-  myHistoryMeta.textContent = fromVal || toVal ? 'Filtered range' : `Last ${data.retention_days} days`;
+  updateRangeBtnLabel();
+  const viewMonthName = fromVal
+    ? new Date(fromVal + 'T00:00:00').toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
+    : `Last ${data.retention_days} days`;
+  myHistoryMeta.textContent = fromVal && toVal && fromVal.slice(0, 7) === toVal.slice(0, 7) ? viewMonthName : 'Custom range';
   myHistorySummary.innerHTML =
     `<div>${escapeHtml(data.employee.name)} — Present days: <strong>${presentCount}</strong></div>` +
-    `<div style="margin-top:3px;">Total Hours: <strong style="color:var(--primary);font-size:0.94rem;">${hrsText}</strong></div>`;
+    `<div style="margin-top:3px;">Total Hours: <strong style="color:var(--primary);font-size:0.96rem;">${hrsText}</strong></div>`;
 
   if (filteredDays.length === 0) {
     myHistoryBody.innerHTML = '<tr><td colspan="4" class="empty-state" style="padding:18px;">No records in selected date range.</td></tr>';
@@ -368,22 +525,6 @@ function renderMyHistory() {
       .join('');
   }
   myHistoryCard.classList.remove('hidden');
-}
-
-// Wire date range filter inputs for My Attendance History
-['myHistFrom', 'myHistTo'].forEach((id) => {
-  const el = document.getElementById(id);
-  if (el) el.addEventListener('change', renderMyHistory);
-});
-const myHistResetBtn = document.getElementById('myHistResetBtn');
-if (myHistResetBtn) {
-  myHistResetBtn.addEventListener('click', () => {
-    const f = document.getElementById('myHistFrom');
-    const t = document.getElementById('myHistTo');
-    if (f) f.value = '';
-    if (t) t.value = '';
-    renderMyHistory();
-  });
 }
 
 async function loadMyHistory(mobile) {

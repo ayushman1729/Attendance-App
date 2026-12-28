@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AttendFlow — Employee Attendance App</title>
-  <link rel="stylesheet" href="styles.css?v=20261228h" />
+  <link rel="stylesheet" href="styles.css?v=20261228i" />
 </head>
 <body>
   <!-- Header -->
@@ -190,17 +190,28 @@
           <div class="step-title">My Attendance History</div>
           <div id="myHistoryMeta" class="step-hint">Last 45 days</div>
         </div>
-        <div id="myHistorySummary" style="font-size:0.82rem;color:var(--text-muted);margin-bottom:10px;"></div>
-        <div class="hist-filter-row" style="display:flex;gap:6px;align-items:end;margin-bottom:12px;">
-          <label style="flex:1;min-width:0;font-size:0.72rem;color:var(--text-muted);font-weight:600;display:flex;flex-direction:column;gap:3px;">
-            From Date
-            <input id="myHistFrom" type="date" style="width:100%;min-width:0;padding:6px 6px;border:1px solid var(--border);border-radius:8px;font-size:0.76rem;font-family:inherit;" />
-          </label>
-          <label style="flex:1;min-width:0;font-size:0.72rem;color:var(--text-muted);font-weight:600;display:flex;flex-direction:column;gap:3px;">
-            To Date
-            <input id="myHistTo" type="date" style="width:100%;min-width:0;padding:6px 6px;border:1px solid var(--border);border-radius:8px;font-size:0.76rem;font-family:inherit;" />
-          </label>
-          <button id="myHistResetBtn" type="button" class="btn btn-outline btn-sm" style="padding:7px 12px;font-size:0.75rem;flex-shrink:0;white-space:nowrap;">See All</button>
+        <div id="myHistorySummary" style="font-size:0.86rem;color:var(--text-muted);margin-bottom:10px;"></div>
+        <div style="margin-bottom:12px;">
+          <button id="myHistRangeBtn" type="button" class="range-trigger-btn">
+            <span style="display:inline-flex;align-items:center;gap:8px;">
+              <span style="font-size:1rem;">&#128197;</span>
+              <span id="myHistRangeLabel">This Month</span>
+            </span>
+            <span style="font-size:0.82rem;color:#0f172a;font-weight:900;">&#9662;</span>
+          </button>
+          <div id="myHistCalPanel" class="cal-range-panel hidden">
+            <div class="cal-range-head">
+              <button id="calPrevMonth" type="button" class="cal-nav-btn" aria-label="Previous month">&#8249;</button>
+              <strong id="calMonthTitle" style="font-size:0.9rem;color:var(--text);">Month Year</strong>
+              <button id="calNextMonth" type="button" class="cal-nav-btn" aria-label="Next month">&#8250;</button>
+            </div>
+            <div id="calHint" style="font-size:0.75rem;color:var(--text-muted);text-align:center;margin-bottom:8px;">Select start date</div>
+            <div id="calGrid" class="cal-range-grid"></div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+              <button id="calCancelBtn" type="button" class="btn btn-outline btn-sm" style="padding:6px 12px;font-size:0.78rem;">Cancel</button>
+              <button id="calSetBtn" type="button" class="btn btn-primary btn-sm" style="padding:6px 18px;font-size:0.78rem;">Set</button>
+            </div>
+          </div>
         </div>
         <div class="table-wrap">
           <table style="font-size:0.82rem;">
@@ -945,7 +956,7 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="app.js?v=20261228g"></script>
+  <script src="app.js?v=20261228i"></script>
   <script src="admin.js?v=20261228"></script>
 </body>
 </html>
