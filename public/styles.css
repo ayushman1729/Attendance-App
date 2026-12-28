@@ -887,4 +887,31 @@ th {
     min-height: 38px;
     padding: 8px 14px;
   }
+  #myHistoryCard table,
+  #myAdvancePanel table {
+    font-size: 0.72rem !important;
+  }
+  #myHistoryCard th,
+  #myHistoryCard td,
+  #myAdvancePanel th,
+  #myAdvancePanel td {
+    padding: 7px 4px !important;
+    line-height: 1.35;
+  }
+  #myHistoryCard th,
+  #myAdvancePanel th {
+    font-size: 0.64rem;
+    letter-spacing: 0.02em;
+  }
+  #myHistoryCard .pill,
+  #myAdvancePanel .pill {
+    padding: 3px 6px;
+    font-size: 0.66rem !important;
+  }
+  #myAdvancePanel {
+    padding: 10px 8px !important;
+  }
+  #myAdvancePanel td:last-child {
+    word-break: break-word;
+  }
 }
