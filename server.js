@@ -149,7 +149,9 @@ app.get('/api/employees/lookup/:mobile', async (req, res) => {
 const MISSED_OUT_MINUTES = 240; // 4 hours default credit for forgotten Check-Out on past dates
 
 // Helper: pair alternating IN/OUT scans into sessions and calculate exact total worked minutes
-function pairSessions(scans, dateStr, todayStr) {
+// For forgotten Check-Outs on past dates (date < today), auto-credit HALF of that employee's shift_hours (e.g., 8h -> 4h, 9h -> 4h 30m)
+function pairSessions(scans, dateStr, todayStr, shiftHours = 8) {
+  const missedOutMinutes = Math.round((Math.max(1, Number(shiftHours) || 8) * 60) / 2);
   const sessions = [];
   let openIn = null;
   let totalMinutes = 0;
@@ -162,8 +164,8 @@ function pairSessions(scans, dateStr, todayStr) {
         const isPast = Boolean(dateStr && todayStr && dateStr < todayStr);
         if (isPast) {
           hasMissedOut = true;
-          totalMinutes += MISSED_OUT_MINUTES;
-          sessions.push({ check_in: openIn, check_out: null, duration_minutes: MISSED_OUT_MINUTES, missed_out: true });
+          totalMinutes += missedOutMinutes;
+          sessions.push({ check_in: openIn, check_out: null, duration_minutes: missedOutMinutes, missed_out: true });
         } else {
           sessions.push({ check_in: openIn, check_out: null, duration_minutes: null, missed_out: false });
         }
@@ -182,8 +184,8 @@ function pairSessions(scans, dateStr, todayStr) {
     const isPast = Boolean(dateStr && todayStr && dateStr < todayStr);
     if (isPast) {
       hasMissedOut = true;
-      totalMinutes += MISSED_OUT_MINUTES;
-      sessions.push({ check_in: openIn, check_out: null, duration_minutes: MISSED_OUT_MINUTES, missed_out: true });
+      totalMinutes += missedOutMinutes;
+      sessions.push({ check_in: openIn, check_out: null, duration_minutes: missedOutMinutes, missed_out: true });
     } else {
       sessions.push({ check_in: openIn, check_out: null, duration_minutes: null, missed_out: false });
     }
@@ -278,7 +280,7 @@ app.get('/api/employees/history/:mobile', async (req, res) => {
         }
 
         if (scans.length > 0) {
-          const paired = pairSessions(scans, date, todayStr);
+          const paired = pairSessions(scans, date, todayStr, shiftHours);
           return {
             date,
             check_in: paired.first_in,
@@ -819,7 +821,7 @@ app.get('/api/admin/report', requireAdmin, async (req, res) => {
       if (hasWorked) {
         status = 'PRESENT';
         presentDays++;
-        const paired = pairSessions(scans, dateStr, todayStr);
+        const paired = pairSessions(scans, dateStr, todayStr, shiftHours);
         firstIn = paired.first_in;
         lastOut = paired.last_out;
         durationMinutes = paired.total_minutes;
@@ -957,8 +959,8 @@ app.get('/api/admin/report/export-xlsx', async (req, res) => {
     }
 
     const employees = employeeId
-      ? await queryAll('SELECT id, employee_code, name, mobile, department FROM employees WHERE id = ?', [employeeId])
-      : await queryAll('SELECT id, employee_code, name, mobile, department FROM employees ORDER BY name ASC');
+      ? await queryAll('SELECT id, employee_code, name, mobile, department, shift_hours FROM employees WHERE id = ?', [employeeId])
+      : await queryAll('SELECT id, employee_code, name, mobile, department, shift_hours FROM employees ORDER BY name ASC');
 
     const allRecords = await queryAll(
       'SELECT employee_id, type, date, created_at FROM attendance WHERE date >= ? AND date <= ? ORDER BY created_at ASC',
@@ -992,7 +994,7 @@ app.get('/api/admin/report/export-xlsx', async (req, res) => {
         const isFuture = d > defaultTo;
         if (scans && scans.length > 0) {
           presentDays++;
-          const paired = pairSessions(scans, d, defaultTo);
+          const paired = pairSessions(scans, d, defaultTo, emp.shift_hours);
           const hasMissed = paired.has_missed_out;
           const durMin = paired.total_minutes;
           if (durMin !== null) totalMinutes += durMin;
@@ -1427,7 +1429,7 @@ async function computeMonthlySalaries(month) {
       let hasMissedOut = false;
 
       if (hasWorked) {
-        const paired = pairSessions(scans, dateStr, todayStr);
+        const paired = pairSessions(scans, dateStr, todayStr, shiftHours);
         dayMins = paired.total_minutes || 0;
         hasMissedOut = paired.has_missed_out;
         workedMinutes += dayMins;

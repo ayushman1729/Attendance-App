@@ -4,7 +4,8 @@ const assert = require('node:assert/strict');
 const MISSED_OUT_MINUTES = 240;
 
 // Mirror of core business logic verified against server.js
-function pairSessions(scans, dateStr, todayStr) {
+function pairSessions(scans, dateStr, todayStr, shiftHours = 8) {
+  const missedOutMinutes = Math.round((Math.max(1, Number(shiftHours) || 8) * 60) / 2);
   const sessions = [];
   let openIn = null;
   let totalMinutes = 0;
@@ -16,8 +17,8 @@ function pairSessions(scans, dateStr, todayStr) {
         const isPast = Boolean(dateStr && todayStr && dateStr < todayStr);
         if (isPast) {
           hasMissedOut = true;
-          totalMinutes += MISSED_OUT_MINUTES;
-          sessions.push({ check_in: openIn, check_out: null, duration_minutes: MISSED_OUT_MINUTES, missed_out: true });
+          totalMinutes += missedOutMinutes;
+          sessions.push({ check_in: openIn, check_out: null, duration_minutes: missedOutMinutes, missed_out: true });
         } else {
           sessions.push({ check_in: openIn, check_out: null, duration_minutes: null, missed_out: false });
         }
@@ -36,8 +37,8 @@ function pairSessions(scans, dateStr, todayStr) {
     const isPast = Boolean(dateStr && todayStr && dateStr < todayStr);
     if (isPast) {
       hasMissedOut = true;
-      totalMinutes += MISSED_OUT_MINUTES;
-      sessions.push({ check_in: openIn, check_out: null, duration_minutes: MISSED_OUT_MINUTES, missed_out: true });
+      totalMinutes += missedOutMinutes;
+      sessions.push({ check_in: openIn, check_out: null, duration_minutes: missedOutMinutes, missed_out: true });
     } else {
       sessions.push({ check_in: openIn, check_out: null, duration_minutes: null, missed_out: false });
     }
@@ -100,12 +101,18 @@ test('pairSessions preserves consecutive IN scans instead of overwriting them', 
   assert.equal(res.sessions[1].duration_minutes, 24);
 });
 
-test('pairSessions credits 4h (240 min) for missed check-out on past dates only', () => {
-  const past = pairSessions([{ type: 'IN', created_at: '2026-12-26T04:30:00Z' }], '2026-12-26', '2026-12-27');
-  assert.equal(past.has_missed_out, true);
-  assert.equal(past.total_minutes, 240);
+test('pairSessions credits half of shift_hours for missed check-out on past dates only', () => {
+  const past8 = pairSessions([{ type: 'IN', created_at: '2026-12-26T04:30:00Z' }], '2026-12-26', '2026-12-27', 8);
+  assert.equal(past8.has_missed_out, true);
+  assert.equal(past8.total_minutes, 240);
 
-  const today = pairSessions([{ type: 'IN', created_at: '2026-12-27T04:30:00Z' }], '2026-12-27', '2026-12-27');
+  const past9 = pairSessions([{ type: 'IN', created_at: '2026-12-26T04:30:00Z' }], '2026-12-26', '2026-12-27', 9);
+  assert.equal(past9.total_minutes, 270);
+
+  const past7 = pairSessions([{ type: 'IN', created_at: '2026-12-26T04:30:00Z' }], '2026-12-26', '2026-12-27', 7);
+  assert.equal(past7.total_minutes, 210);
+
+  const today = pairSessions([{ type: 'IN', created_at: '2026-12-27T04:30:00Z' }], '2026-12-27', '2026-12-27', 9);
   assert.equal(today.has_missed_out, false);
   assert.equal(today.total_minutes, null);
 });
