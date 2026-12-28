@@ -190,8 +190,11 @@
 
   function resetIdleTimer(isLogin) {
     if (!adminToken) return;
+    const now = Date.now();
+    // Throttle high-frequency desktop events (e.g. mousemove) so timer isn't reset hundreds of times/sec
+    if (!isLogin && adminLastActivityAt && now - adminLastActivityAt < 5000) return;
     if (!isLogin && checkAdminIdleExpired()) return;
-    adminLastActivityAt = Date.now();
+    adminLastActivityAt = now;
     clearIdleTimer();
     idleTimer = setTimeout(() => {
       adminLastActivityAt = 0;
@@ -281,6 +284,12 @@
   adminLoginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     loginError.classList.add('hidden');
+    const submitBtn = adminLoginForm.querySelector('button[type="submit"]');
+    const origLabel = submitBtn ? submitBtn.textContent : '';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Logging in...';
+    }
     try {
       const res = await fetch('/api/admin/login', {
         method: 'POST',
@@ -307,6 +316,11 @@
     } catch (_) {
       loginError.textContent = 'Network error while logging in.';
       loginError.classList.remove('hidden');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = origLabel;
+      }
     }
   });
 
