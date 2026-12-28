@@ -179,17 +179,121 @@ navAdmin.addEventListener('click', () => {
   }
 });
 
-// Live Clock
+// Live Clock + Animated Sun/Moon Sky Card (real IST solar position)
+const SC_DAY = 864e5;
+const SC_IST = 198e5;
+const SC_RAD = Math.PI / 180;
+let scLat = 26.613161;
+let scLng = 83.768819;
+let scAnim = null;
+const scCalm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function scSunTimes(now) {
+  const n = Math.floor((now + SC_IST) / SC_DAY) - 10957;
+  const j = n - scLng / 360;
+  const M = ((357.5291 + 0.98560028 * j) % 360) * SC_RAD;
+  const C = 1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M);
+  const L = ((M / SC_RAD + C + 282.9372) % 360) * SC_RAD;
+  const noon = 2451545 + j + 0.0053 * Math.sin(M) - 0.0069 * Math.sin(2 * L);
+  const dec = Math.asin(Math.sin(L) * Math.sin(23.44 * SC_RAD));
+  const cosW = (Math.sin(-0.833 * SC_RAD) - Math.sin(scLat * SC_RAD) * Math.sin(dec)) / (Math.cos(scLat * SC_RAD) * Math.cos(dec));
+  const w = Math.acos(Math.max(-1, Math.min(1, cosW))) / SC_RAD;
+  const ms = (J) => (J - 2440587.5) * SC_DAY;
+  return { rise: ms(noon - w / 360), set: ms(noon + w / 360) };
+}
+
+function scMix(a, b, k) {
+  return (
+    '#' +
+    [1, 3, 5]
+      .map((i) =>
+        Math.round(parseInt(a.substr(i, 2), 16) * (1 - k) + parseInt(b.substr(i, 2), 16) * k)
+          .toString(16)
+          .padStart(2, '0')
+      )
+      .join('')
+  );
+}
+
+function drawSunCard(t) {
+  const card = document.getElementById('sunCard');
+  const sun = document.getElementById('scSun');
+  const moon = document.getElementById('scMoon');
+  const stars = document.getElementById('scStars');
+  if (!card || !sun || !moon || !stars) return;
+
+  const { rise, set } = scSunTimes(t);
+  const isDay = t >= rise && t <= set;
+  let p;
+  if (isDay) {
+    p = (t - rise) / (set - rise);
+  } else {
+    const start = t > set ? set : scSunTimes(t - SC_DAY).set;
+    const end = t > set ? scSunTimes(t + SC_DAY).rise : rise;
+    p = (t - start) / (end - start);
+  }
+  const x = 20 + 280 * p;
+  const y = 115 - 360 * p * (1 - p);
+  sun.setAttribute('transform', `translate(${x} ${y})`);
+  moon.setAttribute('transform', `translate(${x} ${y})`);
+  sun.style.display = isDay ? '' : 'none';
+  moon.style.display = isDay ? 'none' : '';
+
+  const edge = Math.max(0, 1 - Math.min(Math.abs(t - rise), Math.abs(t - set)) / 45e5);
+  const [top, bot] = isDay ? ['#1b4f91', '#6fa8d8'] : ['#070b1a', '#1c2750'];
+  card.style.setProperty('--sc-top', scMix(top, '#2c3563', edge));
+  card.style.setProperty('--sc-bottom', scMix(bot, '#d9825a', edge));
+
+  const h = isDay ? Math.min(1, 4 * p * (1 - p) * 1.4) : 0;
+  const glowColor = scMix('#ff5a1f', '#ffe9a8', h);
+  card.querySelectorAll('.sc-sg').forEach((e) => e.setAttribute('stop-color', glowColor));
+  stars.style.opacity = isDay ? '0' : String(1 - edge);
+}
+
+function playSunIntro() {
+  const now = Date.now();
+  const { rise, set } = scSunTimes(now);
+  const from = now < rise ? scSunTimes(now - SC_DAY).set : now > set ? set : rise;
+  if (scCalm) {
+    drawSunCard(now);
+    return;
+  }
+  cancelAnimationFrame(scAnim);
+  let start;
+  const step = (ts) => {
+    if (start === undefined) start = ts;
+    const k = Math.min((ts - start) / 2200, 1);
+    const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    drawSunCard(from + (now - from) * e);
+    if (k < 1) {
+      scAnim = requestAnimationFrame(step);
+    } else {
+      scAnim = null;
+      drawSunCard(Date.now());
+    }
+  };
+  scAnim = requestAnimationFrame(step);
+}
+
 function updateClock() {
-  const now = new Date();
-  liveClock.textContent = now.toLocaleTimeString('en-IN', { hour12: true });
-  liveDate.textContent = now.toLocaleDateString('en-IN', {
+  const now = Date.now();
+  liveClock.textContent = new Date(now).toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  });
+  liveDate.textContent = new Date(now).toLocaleDateString('en-IN', {
+    timeZone: 'Asia/Kolkata',
     weekday: 'long',
     year: 'numeric',
     month: 'long',
     day: 'numeric',
   });
+  if (!scAnim) drawSunCard(now);
 }
+playSunIntro();
 updateClock();
 setInterval(updateClock, 1000);
 
@@ -199,6 +303,11 @@ async function loadPublicConfig() {
     const res = await fetch('/api/config');
     const data = await res.json();
     state.config = data;
+    if (Number.isFinite(Number(data.office_lat)) && Number.isFinite(Number(data.office_lng))) {
+      scLat = Number(data.office_lat);
+      scLng = Number(data.office_lng);
+      if (!scAnim) drawSunCard(Date.now());
+    }
     officeBadge.textContent = `${data.office_name} • Max ${data.allowed_radius_meters}m`;
     retentionBadge.textContent = `Auto-delete: ${data.retention_days} days`;
     radiusHint.textContent = `Max ${data.allowed_radius_meters}m`;
