@@ -458,9 +458,11 @@
 
   function fmtDuration(mins) {
     if (mins === null || mins === undefined) return '—';
-    const h = Math.floor(mins / 60);
-    const m = mins % 60;
-    return h > 0 ? `${h} hr ${m} min` : `${m} min`;
+    const sign = mins < 0 ? '-' : '';
+    const abs = Math.abs(Math.round(mins));
+    const h = Math.floor(abs / 60);
+    const m = abs % 60;
+    return h > 0 ? `${sign}${h} hr ${m} min` : `${sign}${m} min`;
   }
 
   function populateReportEmployees() {
