@@ -868,7 +868,7 @@
       employeesCache = data.employees || [];
       populateReportEmployees();
       if (employeesCache.length === 0) {
-        employeesTableBody.innerHTML = '<tr><td colspan="7" class="empty-state">No employees added yet.</td></tr>';
+        employeesTableBody.innerHTML = '<tr><td colspan="6" class="empty-state">No employees added yet.</td></tr>';
         return;
       }
 
@@ -887,7 +887,6 @@
               </td>
               <td>${escapeHtml(e.mobile)}</td>
               <td>${escapeHtml(e.department)}</td>
-              <td>${e.pin ? '••••' : '—'}</td>
               <td>${status}</td>
               <td>
                 <div style="display:flex;gap:6px;">
