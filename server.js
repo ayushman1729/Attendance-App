@@ -904,6 +904,15 @@ app.get('/api/admin/report', requireAdmin, async (req, res) => {
   }
 });
 
+function sortByEmployeeCode(list) {
+  return [...list].sort((a, b) =>
+    String(a.employee_code || '').localeCompare(String(b.employee_code || ''), undefined, {
+      numeric: true,
+      sensitivity: 'base',
+    })
+  );
+}
+
 // Daily summary across ALL employees for a single selected date
 app.get('/api/admin/daily-report', requireAdmin, async (req, res) => {
   try {
@@ -918,8 +927,10 @@ app.get('/api/admin/daily-report', requireAdmin, async (req, res) => {
     const nextDate = addDaysIso(dateStr, 1);
     const isFuture = dateStr > todayStr;
 
-    const employees = await queryAll(
-      'SELECT id, employee_code, name, mobile, department, shift_hours, week_off_day FROM employees WHERE active = 1 ORDER BY employee_code ASC'
+    const employees = sortByEmployeeCode(
+      await queryAll(
+        'SELECT id, employee_code, name, mobile, department, shift_hours, week_off_day FROM employees WHERE active = 1'
+      )
     );
     const allScans = await queryAll(
       'SELECT employee_id, type, date, created_at FROM attendance WHERE date >= ? AND date <= ? ORDER BY date ASC, created_at ASC, id ASC',
@@ -1103,7 +1114,9 @@ app.get('/api/admin/report/export-xlsx', async (req, res) => {
 
     const employees = employeeId
       ? await queryAll('SELECT id, employee_code, name, mobile, department, shift_hours FROM employees WHERE id = ?', [employeeId])
-      : await queryAll('SELECT id, employee_code, name, mobile, department, shift_hours FROM employees ORDER BY employee_code ASC');
+      : sortByEmployeeCode(
+          await queryAll('SELECT id, employee_code, name, mobile, department, shift_hours FROM employees')
+        );
 
     const allRecords = await queryAll(
       'SELECT employee_id, type, date, created_at FROM attendance WHERE date >= ? AND date <= ? ORDER BY created_at ASC',
@@ -1360,8 +1373,8 @@ app.get('/api/employees/advances/:mobile', async (req, res) => {
 app.get('/api/admin/advances', requireAdmin, async (req, res) => {
   try {
     const employeeId = req.query.employee_id ? parseInt(req.query.employee_id, 10) : null;
-    const employees = await queryAll(
-      'SELECT id, employee_code, name, mobile, department, active FROM employees ORDER BY employee_code ASC'
+    const employees = sortByEmployeeCode(
+      await queryAll('SELECT id, employee_code, name, mobile, department, active FROM employees')
     );
     const allEntries = employeeId
       ? await queryAll(
@@ -1483,8 +1496,10 @@ async function computeMonthlySalaries(month) {
   const queryTo = addDaysIso(toDate, 1);
   const todayStr = getTodayDateString();
 
-  const employees = await queryAll(
-    'SELECT id, employee_code, name, mobile, department, active, monthly_salary, shift_hours, week_off_day FROM employees ORDER BY employee_code ASC'
+  const employees = sortByEmployeeCode(
+    await queryAll(
+      'SELECT id, employee_code, name, mobile, department, active, monthly_salary, shift_hours, week_off_day FROM employees'
+    )
   );
   const allAttendance = await queryAll(
     'SELECT employee_id, type, date, created_at FROM attendance WHERE date >= ? AND date <= ? ORDER BY created_at ASC',
@@ -1807,8 +1822,10 @@ app.get('/api/admin/salary/export-xlsx', async (req, res) => {
 
 app.get('/api/admin/employees', requireAdmin, async (req, res) => {
   try {
-    const rows = await queryAll(
-      'SELECT id, employee_code, name, mobile, department, pin, active, created_at FROM employees ORDER BY employee_code ASC'
+    const rows = sortByEmployeeCode(
+      await queryAll(
+        'SELECT id, employee_code, name, mobile, department, pin, active, created_at FROM employees'
+      )
     );
     res.json({ employees: rows });
   } catch (err) {

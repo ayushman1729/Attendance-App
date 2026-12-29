@@ -170,3 +170,14 @@ test('getTodayDateStringIST uses Asia/Kolkata instead of UTC', () => {
   const istDate = getTodayDateStringIST(new Date('2026-12-27T20:00:00Z'));
   assert.equal(istDate, '2026-12-28');
 });
+
+test('natural numeric sorting orders EMP001, EMP002, EMP010, EMP100 correctly', () => {
+  const raw = [{ employee_code: 'EMP100' }, { employee_code: 'EMP010' }, { employee_code: 'EMP002' }, { employee_code: 'EMP001' }];
+  const sorted = [...raw].sort((a, b) =>
+    a.employee_code.localeCompare(b.employee_code, undefined, { numeric: true, sensitivity: 'base' })
+  );
+  assert.deepEqual(
+    sorted.map((x) => x.employee_code),
+    ['EMP001', 'EMP002', 'EMP010', 'EMP100']
+  );
+});
