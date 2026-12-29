@@ -242,6 +242,16 @@ body {
 @keyframes scPulse {
   50% { transform: scale(1.25); opacity: 0.6; }
 }
+.hero-card.sc-paused *,
+.hero-card.sc-paused .sc-cloud,
+.hero-card.sc-paused .sc-stars circle,
+.hero-card.sc-paused .sc-shoot,
+.hero-card.sc-paused .sc-bird path,
+.hero-card.sc-paused .sc-flock,
+.hero-card.sc-paused .sc-glow {
+  animation-play-state: paused !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sc-stars circle,
   .sc-glow,

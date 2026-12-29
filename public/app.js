@@ -337,7 +337,9 @@ function playSunIntro() {
   scAnim = requestAnimationFrame(step);
 }
 
-function updateClock() {
+let scLastDrawAt = 0;
+function updateClock(forceSky = false) {
+  if (document.hidden && !forceSky) return;
   const now = Date.now();
   liveClock.textContent = new Date(now).toLocaleTimeString('en-IN', {
     timeZone: 'Asia/Kolkata',
@@ -353,11 +355,22 @@ function updateClock() {
     month: 'long',
     day: 'numeric',
   });
-  if (!scAnim) drawSunCard(now);
+  // Update sun/moon sky math once per minute (or immediately when reopened/forced)
+  if (!scAnim && (forceSky || now - scLastDrawAt >= 60000)) {
+    scLastDrawAt = now;
+    drawSunCard(now);
+  }
 }
+
+document.addEventListener('visibilitychange', () => {
+  const card = document.getElementById('sunCard');
+  if (card) card.classList.toggle('sc-paused', document.hidden);
+  if (!document.hidden) updateClock(true);
+});
+
 playSunIntro();
-updateClock();
-setInterval(updateClock, 1000);
+updateClock(true);
+setInterval(() => updateClock(false), 1000);
 
 // Load public config
 async function loadPublicConfig() {
