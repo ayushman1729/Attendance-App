@@ -904,6 +904,146 @@ app.get('/api/admin/report', requireAdmin, async (req, res) => {
   }
 });
 
+// Daily summary across ALL employees for a single selected date
+app.get('/api/admin/daily-report', requireAdmin, async (req, res) => {
+  try {
+    const todayStr = getTodayDateString();
+    const rawDate = String(req.query.date || '').trim();
+    const dateStr = rawDate ? rawDate : todayStr;
+    if (!isValidIsoDate(dateStr)) {
+      return res.status(400).json({ error: 'Valid date (YYYY-MM-DD) is required.' });
+    }
+
+    const prevDate = addDaysIso(dateStr, -1);
+    const nextDate = addDaysIso(dateStr, 1);
+    const isFuture = dateStr > todayStr;
+
+    const employees = await queryAll(
+      'SELECT id, employee_code, name, mobile, department, shift_hours, week_off_day FROM employees WHERE active = 1 ORDER BY employee_code ASC'
+    );
+    const allScans = await queryAll(
+      'SELECT employee_id, type, date, created_at FROM attendance WHERE date >= ? AND date <= ? ORDER BY date ASC, created_at ASC, id ASC',
+      [prevDate, nextDate]
+    );
+    const paidLeaves = await queryAll('SELECT employee_id FROM paid_leaves WHERE date = ?', [dateStr]);
+    const extraLeaveSet = new Set(paidLeaves.map((l) => l.employee_id));
+
+    const attMap = {};
+    for (const r of allScans) {
+      if (!attMap[r.employee_id]) attMap[r.employee_id] = {};
+      if (!attMap[r.employee_id][r.date]) attMap[r.employee_id][r.date] = [];
+      attMap[r.employee_id][r.date].push(r);
+    }
+
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    const dayOfWeek = dt.getDay();
+
+    let presentCount = 0;
+    let absentCount = 0;
+    let paidLeaveCount = 0;
+    let missedOutCount = 0;
+    let activeCount = 0;
+
+    const rows = employees.map((emp) => {
+      const shiftHours = Math.max(1, Number(emp.shift_hours) || 8);
+      const weekOffDay = emp.week_off_day === null || emp.week_off_day === undefined ? -1 : parseInt(emp.week_off_day, 10);
+      const empAtt = attMap[emp.id] || {};
+      const scans = empAtt[dateStr] || [];
+      const hasWorked = scans.length > 0;
+      const isPaidHoliday = dayOfWeek === weekOffDay || extraLeaveSet.has(emp.id);
+
+      let status = isFuture ? 'FUTURE' : 'ABSENT';
+      let holidayStatus = null;
+      let durationMinutes = null;
+      let firstIn = null;
+      let lastOut = null;
+      let sessionsList = [];
+      let hasMissedOut = false;
+      let hasOpen = false;
+
+      if (hasWorked) {
+        status = 'PRESENT';
+        presentCount++;
+        const paired = pairSessions(scans, dateStr, todayStr, shiftHours);
+        firstIn = paired.first_in;
+        lastOut = paired.last_out;
+        durationMinutes = paired.total_minutes;
+        sessionsList = paired.sessions;
+        hasMissedOut = paired.has_missed_out;
+        hasOpen = sessionsList.some((s) => !s.check_out);
+        if (hasMissedOut) missedOutCount++;
+        else if (hasOpen) activeCount++;
+      }
+
+      if (isPaidHoliday) {
+        if (isFuture) {
+          holidayStatus = 'PAID_LEAVE_UPCOMING';
+          if (!hasWorked) status = 'PAID_LEAVE_UPCOMING';
+        } else {
+          const prevAbsent = prevDate <= todayStr && !(empAtt[prevDate] && empAtt[prevDate].length > 0);
+          const nextAbsent = nextDate <= todayStr && !(empAtt[nextDate] && empAtt[nextDate].length > 0);
+          const isSandwiched = prevAbsent || nextAbsent;
+          if (isSandwiched) {
+            if (hasWorked) {
+              holidayStatus = 'SANDWICH_WORKED';
+            } else {
+              holidayStatus = 'SANDWICH';
+              status = 'SANDWICH';
+              durationMinutes = 0;
+            }
+          } else {
+            paidLeaveCount++;
+            if (hasWorked) {
+              holidayStatus = 'HOLIDAY_WORKED';
+            } else {
+              holidayStatus = 'PAID_LEAVE';
+              status = 'PAID_LEAVE';
+              durationMinutes = shiftHours * 60;
+            }
+          }
+        }
+      } else if (!hasWorked && !isFuture) {
+        absentCount++;
+      }
+
+      return {
+        employee_id: emp.id,
+        employee_code: emp.employee_code,
+        name: emp.name,
+        mobile: emp.mobile,
+        department: emp.department,
+        status,
+        holiday_status: holidayStatus,
+        shift_hours: shiftHours,
+        check_in: firstIn,
+        check_out: lastOut,
+        duration_minutes: durationMinutes,
+        has_missed_out: hasMissedOut,
+        has_open: hasOpen,
+        sessions: sessionsList,
+        scan_count: scans.length,
+      };
+    });
+
+    res.json({
+      date: dateStr,
+      summary: {
+        total: employees.length,
+        present: presentCount,
+        absent: absentCount,
+        paid_leave: paidLeaveCount,
+        missed_out: missedOutCount,
+        active: activeCount,
+      },
+      rows,
+    });
+  } catch (err) {
+    console.error('Daily report error:', err);
+    res.status(500).json({ error: 'Failed to load daily report.' });
+  }
+});
+
 function getDateRangeList(fromStr, toStr) {
   const dates = [];
   const start = new Date(`${fromStr}T00:00:00`);

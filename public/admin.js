@@ -36,6 +36,157 @@
   const exportCsvBtn = document.getElementById('exportCsvBtn');
   const attendanceTableBody = document.getElementById('attendanceTableBody');
 
+  // Daily Report (All Employees for a single date)
+  const dailyReportDate = document.getElementById('dailyReportDate');
+  const loadDailyReportBtn = document.getElementById('loadDailyReportBtn');
+  const dailyTodayBtn = document.getElementById('dailyTodayBtn');
+  const dailySummaryBar = document.getElementById('dailySummaryBar');
+  const dailyTableBody = document.getElementById('dailyTableBody');
+
+  function setDailyToday() {
+    if (!dailyReportDate) return;
+    dailyReportDate.value = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  }
+  setDailyToday();
+
+  async function loadDailyReport() {
+    if (!dailyTableBody) return;
+    if (dailyReportDate && !dailyReportDate.value) setDailyToday();
+    const dateVal = dailyReportDate ? dailyReportDate.value : '';
+    try {
+      const res = await apiFetch(`/api/admin/daily-report?date=${encodeURIComponent(dateVal)}`);
+      const data = await res.json();
+      if (!res.ok) {
+        window.showToast(data.error || 'Could not load daily report.', 'error');
+        return;
+      }
+      const s = data.summary || {};
+      if (dailySummaryBar) {
+        dailySummaryBar.innerHTML =
+          `<span class="pill pill-success">Present: ${s.present || 0}</span>` +
+          `<span class="pill pill-danger">Absent: ${s.absent || 0}</span>` +
+          `<span class="pill pill-primary">Paid Leave: ${s.paid_leave || 0}</span>` +
+          (s.active ? `<span class="pill" style="background:#ecfdf5;color:#059669;">Still In: ${s.active}</span>` : '') +
+          (s.missed_out ? `<span class="pill pill-warning">Missed Out: ${s.missed_out}</span>` : '');
+      }
+
+      const todayIso = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date());
+      const isPast = data.date < todayIso;
+
+      dailyTableBody.innerHTML = (data.rows || [])
+        .map((r) => {
+          const sessions = r.sessions || [];
+          const hasOpen = r.has_open;
+          const openTag = isPast
+            ? '<span style="color:var(--danger);font-size:0.74rem;font-weight:700;">Missed Out</span>'
+            : '<span style="color:var(--success);font-size:0.74rem;font-weight:600;">Active</span>';
+
+          let badge = '<span class="pill" style="background:var(--bg);color:var(--text-muted);">Upcoming</span>';
+          if (r.holiday_status === 'PAID_LEAVE') badge = '<span class="pill pill-primary">Paid Leave</span>';
+          else if (r.holiday_status === 'PAID_LEAVE_UPCOMING') badge = '<span class="pill pill-primary" style="opacity:0.75;">Paid Leave</span>';
+          else if (r.holiday_status === 'SANDWICH') badge = '<span class="pill pill-warning">Sandwich Leave</span>';
+          else if (r.holiday_status === 'SANDWICH_WORKED') badge = '<span class="pill pill-warning">Sandwich (Work Only)</span>';
+          else if (r.holiday_status === 'HOLIDAY_WORKED') badge = '<span class="pill pill-success">Holiday + Work</span>';
+          else if (r.status === 'PRESENT') {
+            badge = hasOpen && isPast
+              ? '<span class="pill pill-warning">Missed Out</span>'
+              : '<span class="pill pill-success">Present</span>';
+          } else if (r.status === 'ABSENT') badge = '<span class="pill pill-danger">Absent</span>';
+
+          if (r.holiday_status === 'PAID_LEAVE' && r.scan_count === 0) {
+            return `<tr>
+              <td><button type="button" data-daily-emp="${r.employee_id}" style="background:none;border:none;padding:0;color:var(--primary);font-weight:700;cursor:pointer;text-align:left;font-family:inherit;">${escapeHtml(r.name)}</button><div style="font-size:0.74rem;color:var(--text-muted);">${escapeHtml(r.employee_code)}</div></td>
+              <td>${badge}</td><td>—</td><td>—</td>
+              <td style="font-weight:700;color:var(--primary);white-space:nowrap;">${r.shift_hours} hr (Paid Leave)</td>
+            </tr>`;
+          }
+          if (r.holiday_status === 'SANDWICH' && r.scan_count === 0) {
+            return `<tr>
+              <td><button type="button" data-daily-emp="${r.employee_id}" style="background:none;border:none;padding:0;color:var(--primary);font-weight:700;cursor:pointer;text-align:left;font-family:inherit;">${escapeHtml(r.name)}</button><div style="font-size:0.74rem;color:var(--text-muted);">${escapeHtml(r.employee_code)}</div></td>
+              <td>${badge}</td><td>—</td><td>—</td>
+              <td style="font-weight:700;color:var(--danger);white-space:nowrap;">0 hr (Cancelled)</td>
+            </tr>`;
+          }
+
+          const multi = sessions.length > 1;
+          const inCol = multi
+            ? sessions.map((s, idx) => `<div style="white-space:nowrap;line-height:1.5;"><span style="color:var(--text-muted);font-size:0.72rem;font-weight:700;">S${idx + 1}:</span> <span style="color:var(--success);font-weight:600;">${fmtTime(s.check_in)}</span></div>`).join('')
+            : `<span style="color:var(--success);font-weight:600;white-space:nowrap;">${fmtTime(r.check_in)}</span>`;
+          const outCol = multi
+            ? sessions.map((s, idx) => `<div style="white-space:nowrap;line-height:1.5;"><span style="color:var(--text-muted);font-size:0.72rem;font-weight:700;">S${idx + 1}:</span> ${s.check_out ? `<span style="color:var(--warning);font-weight:600;">${fmtTime(s.check_out)}</span>` : openTag}</div>`).join('')
+            : hasOpen ? openTag : `<span style="color:var(--warning);font-weight:600;white-space:nowrap;">${fmtTime(r.check_out)}</span>`;
+
+          const prefillTime = r.check_out
+            ? new Date(r.check_out).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })
+            : '18:00';
+          const manualBtn = r.status === 'PRESENT'
+            ? `<div style="margin-top:4px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-daily-out="${data.date}" data-emp-id="${r.employee_id}" data-emp-name="${escapeHtml(r.name)}" data-out-time="${prefillTime}" data-mode="${hasOpen ? 'add' : 'edit'}">${hasOpen ? '+ Mark Out' : 'Edit Out'}</button></div>`
+            : '';
+
+          const totalCol = multi
+            ? sessions.map((s) => `<div style="white-space:nowrap;line-height:1.5;color:var(--text-muted);font-size:0.78rem;">${s.check_out ? fmtDuration(s.duration_minutes) : s.missed_out ? `<span style="color:var(--danger);font-weight:700;">${fmtDuration(s.duration_minutes)} (Missed)</span>` : '<span style="color:var(--success);">Active</span>'}</div>`).join('') +
+              `<div style="margin-top:4px;padding-top:4px;border-top:1px solid var(--border);font-weight:700;color:var(--primary);white-space:nowrap;">${r.holiday_status === 'HOLIDAY_WORKED' ? `${r.shift_hours} hr Paid Leave + ${fmtDuration(r.duration_minutes)}` : `${fmtDuration(r.duration_minutes)} total`}</div>${manualBtn}`
+            : r.holiday_status === 'HOLIDAY_WORKED'
+              ? `<span style="font-weight:700;color:var(--success);white-space:nowrap;">${r.shift_hours} hr Paid Leave + ${fmtDuration(r.duration_minutes)}</span>${manualBtn}`
+              : hasOpen && isPast
+                ? `<span style="color:var(--danger);font-weight:700;white-space:nowrap;">${fmtDuration(r.duration_minutes)} (Missed)</span>${manualBtn}`
+                : `<span style="font-weight:700;white-space:nowrap;">${fmtDuration(r.duration_minutes)}</span>${manualBtn}`;
+
+          return `<tr>
+            <td style="vertical-align:top;"><button type="button" data-daily-emp="${r.employee_id}" style="background:none;border:none;padding:0;color:var(--primary);font-weight:700;cursor:pointer;text-align:left;font-family:inherit;">${escapeHtml(r.name)}</button><div style="font-size:0.74rem;color:var(--text-muted);">${escapeHtml(r.employee_code)}</div></td>
+            <td style="vertical-align:top;">${badge}</td>
+            <td style="vertical-align:top;">${inCol}</td>
+            <td style="vertical-align:top;">${outCol}</td>
+            <td style="vertical-align:top;">${totalCol}</td>
+          </tr>`;
+        })
+        .join('');
+
+      dailyTableBody.querySelectorAll('[data-daily-emp]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (reportEmployeeSelect) reportEmployeeSelect.value = btn.dataset.dailyEmp;
+          switchAdminTab('report');
+          loadMonthlyReport(btn.dataset.dailyEmp);
+        });
+      });
+      dailyTableBody.querySelectorAll('[data-daily-out]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          manualOutEmpId.value = btn.dataset.dailyOut ? btn.dataset.empId : '';
+          manualOutDate.value = btn.dataset.dailyOut;
+          const isEdit = btn.dataset.mode === 'edit';
+          if (manualOutTitle) manualOutTitle.textContent = isEdit ? 'Edit Check-Out Time' : 'Admin Manual Check-Out';
+          manualOutSub.textContent = `${btn.dataset.empName} • Date: ${btn.dataset.dailyOut}`;
+          manualOutTime.value = btn.dataset.outTime || '18:00';
+          manualOutNote.value = isEdit ? 'Check-Out corrected by Admin' : 'Manual Check-Out by Admin';
+          manualOutPassword.value = '';
+          manualOutModal.classList.remove('hidden');
+          setTimeout(() => manualOutTime.focus(), 50);
+        });
+      });
+    } catch (_) {
+      window.showToast('Network error loading daily report.', 'error');
+    }
+  }
+
+  if (loadDailyReportBtn) loadDailyReportBtn.addEventListener('click', loadDailyReport);
+  if (dailyReportDate) dailyReportDate.addEventListener('change', loadDailyReport);
+  if (dailyTodayBtn) {
+    dailyTodayBtn.addEventListener('click', () => {
+      setDailyToday();
+      loadDailyReport();
+    });
+  }
+
   // Monthly Report
   const reportEmployeeSelect = document.getElementById('reportEmployeeSelect');
   const reportMonthInput = document.getElementById('reportMonthInput');
@@ -333,10 +484,11 @@
     document.querySelectorAll('.tab-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === tab);
     });
-    ['logs', 'report', 'employees', 'advances', 'salary', 'settings'].forEach((id) => {
+    ['logs', 'daily', 'report', 'employees', 'advances', 'salary', 'settings'].forEach((id) => {
       document.getElementById(`tab-${id}`).classList.toggle('hidden', id !== tab);
     });
     if (tab === 'logs') loadAttendance();
+    if (tab === 'daily') loadDailyReport();
     if (tab === 'report') populateReportEmployees();
     if (tab === 'employees') loadEmployees();
     if (tab === 'advances') loadAdvances();

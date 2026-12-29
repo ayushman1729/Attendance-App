@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="AttendFlow" />
-  <link rel="stylesheet" href="styles.css?v=20261229b" />
+  <link rel="stylesheet" href="styles.css?v=20261229c" />
 </head>
 <body>
   <!-- Header -->
@@ -390,6 +390,7 @@
         <!-- Tabs -->
         <div class="tabs">
           <button type="button" class="tab-btn active" data-tab="logs">Attendance Logs</button>
+          <button type="button" class="tab-btn" data-tab="daily">Daily Report</button>
           <button type="button" class="tab-btn" data-tab="report">Monthly Report</button>
           <button type="button" class="tab-btn" data-tab="employees">Employees</button>
           <button type="button" class="tab-btn" data-tab="advances">Advances / Dues</button>
@@ -437,6 +438,37 @@
               </thead>
               <tbody id="attendanceTableBody">
                 <tr><td colspan="6" class="empty-state">No attendance records yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tab: Daily Report (All Staff) -->
+        <div id="tab-daily" class="card hidden">
+          <div class="toolbar">
+            <div class="toolbar-field" style="max-width:170px;">
+              <label class="field-label" for="dailyReportDate">Select Date</label>
+              <input id="dailyReportDate" type="date" />
+            </div>
+            <button id="loadDailyReportBtn" class="btn btn-primary" type="button">View Date</button>
+            <button id="dailyTodayBtn" class="btn btn-outline" type="button">Today</button>
+          </div>
+
+          <div id="dailySummaryBar" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;font-size:0.82rem;font-weight:600;"></div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Employee</th>
+                  <th>Status</th>
+                  <th>Check-In</th>
+                  <th>Check-Out</th>
+                  <th>Working Time</th>
+                </tr>
+              </thead>
+              <tbody id="dailyTableBody">
+                <tr><td colspan="5" class="empty-state">Select a date to view all staff.</td></tr>
               </tbody>
             </table>
           </div>
@@ -978,8 +1010,8 @@
             <input id="empFormDept" type="text" placeholder="Sales, Ops, HR..." />
           </div>
           <div class="field">
-            <label class="field-label" for="empFormPin">PIN (Optional)</label>
-            <input id="empFormPin" type="text" maxlength="8" placeholder="1234" />
+            <label class="field-label" for="empFormPin">Password</label>
+            <input id="empFormPin" type="text" maxlength="16" placeholder="Enter password" />
           </div>
         </div>
         <div id="empActiveField" class="field hidden">
@@ -999,7 +1031,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="app.js?v=20261229b"></script>
-  <script src="admin.js?v=20261228"></script>
+  <script src="admin.js?v=20261229c"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
