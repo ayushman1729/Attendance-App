@@ -53,8 +53,8 @@ function pairSessions(scans, dateStr, todayStr, shiftHours = 8) {
   };
 }
 
-function isStrictSandwich(prevAbsent, nextAbsent, hasWorked = false) {
-  return !hasWorked && (prevAbsent || nextAbsent);
+function isStrictSandwich(prevAbsent, nextAbsent) {
+  return prevAbsent || nextAbsent;
 }
 
 function escapeCsv(val) {
@@ -150,14 +150,11 @@ test('pairSessions caps missed-out credit so accidental extra IN never inflates 
   assert.equal(resShort.total_minutes, 240);
 });
 
-test('strict sandwich leave cancels when either surrounding day is absent unless employee worked', () => {
-  assert.equal(isStrictSandwich(false, false, false), false);
-  assert.equal(isStrictSandwich(true, false, false), true);
-  assert.equal(isStrictSandwich(false, true, false), true);
-  assert.equal(isStrictSandwich(true, true, false), true);
-  // Working on a Paid Leave day always keeps Holiday + Work (never Sandwich)
-  assert.equal(isStrictSandwich(true, true, true), false);
-  assert.equal(isStrictSandwich(false, true, true), false);
+test('strict sandwich leave cancels when either surrounding day is absent', () => {
+  assert.equal(isStrictSandwich(false, false), false);
+  assert.equal(isStrictSandwich(true, false), true);
+  assert.equal(isStrictSandwich(false, true), true);
+  assert.equal(isStrictSandwich(true, true), true);
 });
 
 test('escapeCsv neutralizes Excel formula injection', () => {
