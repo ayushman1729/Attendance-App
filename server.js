@@ -1103,7 +1103,7 @@ app.get('/api/admin/report/export-xlsx', async (req, res) => {
 
     const employees = employeeId
       ? await queryAll('SELECT id, employee_code, name, mobile, department, shift_hours FROM employees WHERE id = ?', [employeeId])
-      : await queryAll('SELECT id, employee_code, name, mobile, department, shift_hours FROM employees ORDER BY name ASC');
+      : await queryAll('SELECT id, employee_code, name, mobile, department, shift_hours FROM employees ORDER BY employee_code ASC');
 
     const allRecords = await queryAll(
       'SELECT employee_id, type, date, created_at FROM attendance WHERE date >= ? AND date <= ? ORDER BY created_at ASC',
@@ -1361,7 +1361,7 @@ app.get('/api/admin/advances', requireAdmin, async (req, res) => {
   try {
     const employeeId = req.query.employee_id ? parseInt(req.query.employee_id, 10) : null;
     const employees = await queryAll(
-      'SELECT id, employee_code, name, mobile, department, active FROM employees ORDER BY name ASC'
+      'SELECT id, employee_code, name, mobile, department, active FROM employees ORDER BY employee_code ASC'
     );
     const allEntries = employeeId
       ? await queryAll(
@@ -1484,7 +1484,7 @@ async function computeMonthlySalaries(month) {
   const todayStr = getTodayDateString();
 
   const employees = await queryAll(
-    'SELECT id, employee_code, name, mobile, department, active, monthly_salary, shift_hours, week_off_day FROM employees ORDER BY name ASC'
+    'SELECT id, employee_code, name, mobile, department, active, monthly_salary, shift_hours, week_off_day FROM employees ORDER BY employee_code ASC'
   );
   const allAttendance = await queryAll(
     'SELECT employee_id, type, date, created_at FROM attendance WHERE date >= ? AND date <= ? ORDER BY created_at ASC',
@@ -1808,7 +1808,7 @@ app.get('/api/admin/salary/export-xlsx', async (req, res) => {
 app.get('/api/admin/employees', requireAdmin, async (req, res) => {
   try {
     const rows = await queryAll(
-      'SELECT id, employee_code, name, mobile, department, pin, active, created_at FROM employees ORDER BY id DESC'
+      'SELECT id, employee_code, name, mobile, department, pin, active, created_at FROM employees ORDER BY employee_code ASC'
     );
     res.json({ employees: rows });
   } catch (err) {
