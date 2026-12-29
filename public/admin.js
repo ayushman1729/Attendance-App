@@ -43,14 +43,18 @@
   const dailySummaryBar = document.getElementById('dailySummaryBar');
   const dailyTableBody = document.getElementById('dailyTableBody');
 
-  function setDailyToday() {
-    if (!dailyReportDate) return;
-    dailyReportDate.value = new Intl.DateTimeFormat('en-CA', {
+  function getTodayIST() {
+    return new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Kolkata',
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
     }).format(new Date());
+  }
+
+  function setDailyToday() {
+    if (!dailyReportDate) return;
+    dailyReportDate.value = getTodayIST();
   }
   setDailyToday();
 
@@ -202,7 +206,7 @@
     xlsxFromDate.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
   }
   if (xlsxToDate && !xlsxToDate.value) {
-    xlsxToDate.value = new Date().toISOString().slice(0, 10);
+    xlsxToDate.value = getTodayIST();
   }
   const repPresent = document.getElementById('repPresent');
   const repAbsent = document.getElementById('repAbsent');
@@ -605,7 +609,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `attendance_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = `attendance_${getTodayIST()}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (_) {
@@ -1559,7 +1563,7 @@
     if (empId && advEmpSelect) advEmpSelect.value = String(empId);
     if (advType) advType.value = 'GIVEN';
     if (advAmount) advAmount.value = '';
-    if (advDate) advDate.value = new Date().toISOString().slice(0, 10);
+    if (advDate) advDate.value = getTodayIST();
     if (advNote) advNote.value = '';
     if (advanceModal) advanceModal.classList.remove('hidden');
   }
