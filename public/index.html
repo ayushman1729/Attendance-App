@@ -596,7 +596,10 @@
           </div>
 
           <div class="card">
-            <h3 style="font-size:0.98rem;font-weight:700;margin-bottom:12px;">Advance History</h3>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px;">
+              <h3 style="font-size:0.98rem;font-weight:700;">Advance History</h3>
+              <button id="clearAllAdvancesBtn" class="btn btn-danger btn-sm" type="button">Clear All Advances</button>
+            </div>
             <div class="table-wrap">
               <table>
                 <thead>
@@ -1036,7 +1039,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="app.js?v=20261229b"></script>
-  <script src="admin.js?v=20261230d"></script>
+  <script src="admin.js?v=20261230e"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

@@ -1458,6 +1458,16 @@ app.post('/api/admin/advances', requireAdmin, async (req, res) => {
   }
 });
 
+app.delete('/api/admin/advances', requireAdmin, async (req, res) => {
+  try {
+    const info = await execute('DELETE FROM advances');
+    res.json({ message: `Cleared ${info.changes || 0} advance entries.` });
+  } catch (err) {
+    console.error('Clear advances error:', err);
+    res.status(500).json({ error: 'Failed to clear advances.' });
+  }
+});
+
 app.delete('/api/admin/advances/:id', requireAdmin, async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);

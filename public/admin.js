@@ -1435,6 +1435,7 @@
   const advSummaryTableBody = document.getElementById('advSummaryTableBody');
   const advEntriesTableBody = document.getElementById('advEntriesTableBody');
   const openAddAdvanceBtn = document.getElementById('openAddAdvanceBtn');
+  const clearAllAdvancesBtn = document.getElementById('clearAllAdvancesBtn');
   const advanceModal = document.getElementById('advanceModal');
   const closeAdvanceModal = document.getElementById('closeAdvanceModal');
   const cancelAdvanceModal = document.getElementById('cancelAdvanceModal');
@@ -1556,6 +1557,23 @@
     if (advanceModal) advanceModal.classList.add('hidden');
   }
   if (openAddAdvanceBtn) openAddAdvanceBtn.addEventListener('click', () => openAdvanceModal());
+  if (clearAllAdvancesBtn) {
+    clearAllAdvancesBtn.addEventListener('click', async () => {
+      if (!confirm('Clear ALL advance & payment history for all employees?')) return;
+      try {
+        const r = await apiFetch('/api/admin/advances', { method: 'DELETE' });
+        const d = await r.json();
+        if (r.ok) {
+          window.showToast(d.message, 'success');
+          loadAdvances();
+        } else {
+          window.showToast(d.error || 'Could not clear advances.', 'error');
+        }
+      } catch (_) {
+        window.showToast('Network error.', 'error');
+      }
+    });
+  }
   if (closeAdvanceModal) closeAdvanceModal.addEventListener('click', hideAdvanceModal);
   if (cancelAdvanceModal) cancelAdvanceModal.addEventListener('click', hideAdvanceModal);
   if (advanceForm) {
