@@ -1182,10 +1182,12 @@
                 <div style="font-size:0.72rem;color:var(--text-muted);">${r.shift_hours}h/day • ₹${r.per_hour_rate}/hr</div>
               </td>
               <td>${offHtml}</td>
-              <td>
-                <span style="color:var(--success);font-weight:600;">${r.present_days}P</span> /
-                <span style="color:var(--danger);font-weight:600;">${r.absent_days}A</span> /
-                <span style="color:var(--primary);font-weight:600;">${r.paid_leave_days}L</span>
+              <td style="min-width:120px;white-space:nowrap;">
+                <div>
+                  <span style="color:var(--success);font-weight:700;">${r.present_days}P</span> /
+                  <span style="color:var(--danger);font-weight:700;">${r.absent_days}A</span> /
+                  <span style="color:var(--primary);font-weight:700;">${r.paid_leave_days}L</span>
+                </div>
                 ${monthSub}${doubleNote}${sandwichNote}
               </td>
               <td style="font-weight:600;">${fmtDuration(r.worked_minutes)}${paidLeaveBadge}${otBadge}</td>
