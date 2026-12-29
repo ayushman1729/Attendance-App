@@ -17,8 +17,9 @@ function pairSessions(scans, dateStr, todayStr, shiftHours = 8) {
         const isPast = Boolean(dateStr && todayStr && dateStr < todayStr);
         if (isPast) {
           hasMissedOut = true;
-          totalMinutes += missedOutMinutes;
-          sessions.push({ check_in: openIn, check_out: null, duration_minutes: missedOutMinutes, missed_out: true });
+          const credit = Math.max(0, missedOutMinutes - totalMinutes);
+          totalMinutes += credit;
+          sessions.push({ check_in: openIn, check_out: null, duration_minutes: credit, missed_out: true });
         } else {
           sessions.push({ check_in: openIn, check_out: null, duration_minutes: null, missed_out: false });
         }
@@ -37,8 +38,9 @@ function pairSessions(scans, dateStr, todayStr, shiftHours = 8) {
     const isPast = Boolean(dateStr && todayStr && dateStr < todayStr);
     if (isPast) {
       hasMissedOut = true;
-      totalMinutes += missedOutMinutes;
-      sessions.push({ check_in: openIn, check_out: null, duration_minutes: missedOutMinutes, missed_out: true });
+      const credit = Math.max(0, missedOutMinutes - totalMinutes);
+      totalMinutes += credit;
+      sessions.push({ check_in: openIn, check_out: null, duration_minutes: credit, missed_out: true });
     } else {
       sessions.push({ check_in: openIn, check_out: null, duration_minutes: null, missed_out: false });
     }
@@ -115,6 +117,37 @@ test('pairSessions credits half of shift_hours for missed check-out on past date
   const today = pairSessions([{ type: 'IN', created_at: '2026-12-27T04:30:00Z' }], '2026-12-27', '2026-12-27', 9);
   assert.equal(today.has_missed_out, false);
   assert.equal(today.total_minutes, null);
+});
+
+test('pairSessions caps missed-out credit so accidental extra IN never inflates completed shift', () => {
+  // Archana Tiwari case: S1 = 6h20m completed, S2 = accidental IN left open on 8h shift -> total stays 6h20m (credit = 0)
+  const resFull = pairSessions(
+    [
+      { type: 'IN', created_at: '2026-12-29T05:13:00Z' },
+      { type: 'OUT', created_at: '2026-12-29T11:33:00Z' },
+      { type: 'IN', created_at: '2026-12-29T11:34:00Z' },
+    ],
+    '2026-12-29',
+    '2026-12-30',
+    8
+  );
+  assert.equal(resFull.has_missed_out, true);
+  assert.equal(resFull.sessions[1].duration_minutes, 0);
+  assert.equal(resFull.total_minutes, 380);
+
+  // Short completed session (1h) + unclosed S2 on 8h shift -> tops up only 3h (missed) to reach 4h half-day
+  const resShort = pairSessions(
+    [
+      { type: 'IN', created_at: '2026-12-29T04:00:00Z' },
+      { type: 'OUT', created_at: '2026-12-29T05:00:00Z' },
+      { type: 'IN', created_at: '2026-12-29T06:00:00Z' },
+    ],
+    '2026-12-29',
+    '2026-12-30',
+    8
+  );
+  assert.equal(resShort.sessions[1].duration_minutes, 180);
+  assert.equal(resShort.total_minutes, 240);
 });
 
 test('strict sandwich leave cancels when either surrounding day is absent', () => {

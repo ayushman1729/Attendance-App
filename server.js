@@ -149,7 +149,8 @@ app.get('/api/employees/lookup/:mobile', async (req, res) => {
 const MISSED_OUT_MINUTES = 240; // 4 hours default credit for forgotten Check-Out on past dates
 
 // Helper: pair alternating IN/OUT scans into sessions and calculate exact total worked minutes
-// For forgotten Check-Outs on past dates (date < today), auto-credit HALF of that employee's shift_hours (e.g., 8h -> 4h, 9h -> 4h 30m)
+// For forgotten Check-Outs on past dates (date < today), auto-credit HALF of shift_hours ONLY up to that half-shift cap
+// so an accidental extra Check-In after finishing a shift (e.g. S1=6h21m, S2=accidental IN) never adds +4h/+4.5h!
 function pairSessions(scans, dateStr, todayStr, shiftHours = 8) {
   const missedOutMinutes = Math.round((Math.max(1, Number(shiftHours) || 8) * 60) / 2);
   const sessions = [];
@@ -164,8 +165,9 @@ function pairSessions(scans, dateStr, todayStr, shiftHours = 8) {
         const isPast = Boolean(dateStr && todayStr && dateStr < todayStr);
         if (isPast) {
           hasMissedOut = true;
-          totalMinutes += missedOutMinutes;
-          sessions.push({ check_in: openIn, check_out: null, duration_minutes: missedOutMinutes, missed_out: true });
+          const credit = Math.max(0, missedOutMinutes - totalMinutes);
+          totalMinutes += credit;
+          sessions.push({ check_in: openIn, check_out: null, duration_minutes: credit, missed_out: true });
         } else {
           sessions.push({ check_in: openIn, check_out: null, duration_minutes: null, missed_out: false });
         }
@@ -184,8 +186,9 @@ function pairSessions(scans, dateStr, todayStr, shiftHours = 8) {
     const isPast = Boolean(dateStr && todayStr && dateStr < todayStr);
     if (isPast) {
       hasMissedOut = true;
-      totalMinutes += missedOutMinutes;
-      sessions.push({ check_in: openIn, check_out: null, duration_minutes: missedOutMinutes, missed_out: true });
+      const credit = Math.max(0, missedOutMinutes - totalMinutes);
+      totalMinutes += credit;
+      sessions.push({ check_in: openIn, check_out: null, duration_minutes: credit, missed_out: true });
     } else {
       sessions.push({ check_in: openIn, check_out: null, duration_minutes: null, missed_out: false });
     }
