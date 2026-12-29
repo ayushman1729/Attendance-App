@@ -918,6 +918,12 @@
           empFormMobile.value = emp.mobile;
           empFormDept.value = emp.department;
           empFormPin.value = emp.pin || '';
+          empFormPin.type = 'password';
+          const eyeBtn = document.querySelector('[data-toggle-pwd="empFormPin"]');
+          if (eyeBtn) {
+            eyeBtn.querySelector('.icon-eye')?.classList.remove('hidden');
+            eyeBtn.querySelector('.icon-eye-off')?.classList.add('hidden');
+          }
           empFormActive.checked = !!emp.active;
           empActiveField.classList.remove('hidden');
           empModal.classList.remove('hidden');
@@ -941,6 +947,12 @@
     empFormMobile.value = '';
     empFormDept.value = 'General';
     empFormPin.value = '';
+    empFormPin.type = 'password';
+    const eyeBtn = document.querySelector('[data-toggle-pwd="empFormPin"]');
+    if (eyeBtn) {
+      eyeBtn.querySelector('.icon-eye')?.classList.remove('hidden');
+      eyeBtn.querySelector('.icon-eye-off')?.classList.add('hidden');
+    }
     empFormActive.checked = true;
     empActiveField.classList.add('hidden');
     empModal.classList.remove('hidden');
