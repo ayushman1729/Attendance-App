@@ -274,11 +274,12 @@ app.get('/api/employees/history/:mobile', async (req, res) => {
         if (isPaidHoliday) {
           const prevDate = addDaysIso(date, -1);
           const nextDate = addDaysIso(date, 1);
-          const prevAbsent = prevDate <= todayStr && !(byDate[prevDate] && byDate[prevDate].length > 0);
-          const nextAbsent = nextDate <= todayStr && !(byDate[nextDate] && byDate[nextDate].length > 0);
-          const isSandwiched = prevAbsent || nextAbsent;
-          if (isSandwiched) holidayStatus = 'SANDWICH';
-          else if (scans.length > 0) holidayStatus = 'HOLIDAY_WORKED';
+          const hasWorked = scans.length > 0;
+          const prevAbsent = prevDate < todayStr && !(byDate[prevDate] && byDate[prevDate].length > 0);
+          const nextAbsent = nextDate < todayStr && !(byDate[nextDate] && byDate[nextDate].length > 0);
+          const isSandwiched = !hasWorked && (prevAbsent || nextAbsent);
+          if (hasWorked) holidayStatus = 'HOLIDAY_WORKED';
+          else if (isSandwiched) holidayStatus = 'SANDWICH';
           else holidayStatus = 'PAID_LEAVE';
         }
 
@@ -842,9 +843,9 @@ app.get('/api/admin/report', requireAdmin, async (req, res) => {
         } else {
           const prevDate = addDaysIso(dateStr, -1);
           const nextDate = addDaysIso(dateStr, 1);
-          const prevAbsent = prevDate <= todayStr && !(byDate[prevDate] && byDate[prevDate].length > 0);
-          const nextAbsent = nextDate <= todayStr && !(byDate[nextDate] && byDate[nextDate].length > 0);
-          const isSandwiched = prevAbsent || nextAbsent;
+          const prevAbsent = prevDate < todayStr && !(byDate[prevDate] && byDate[prevDate].length > 0);
+          const nextAbsent = nextDate < todayStr && !(byDate[nextDate] && byDate[nextDate].length > 0);
+          const isSandwiched = !hasWorked && (prevAbsent || nextAbsent);
           paidLeaveDays++;
 
           if (isSandwiched) {
@@ -992,9 +993,9 @@ app.get('/api/admin/daily-report', requireAdmin, async (req, res) => {
           holidayStatus = 'PAID_LEAVE_UPCOMING';
           if (!hasWorked) status = 'PAID_LEAVE_UPCOMING';
         } else {
-          const prevAbsent = prevDate <= todayStr && !(empAtt[prevDate] && empAtt[prevDate].length > 0);
-          const nextAbsent = nextDate <= todayStr && !(empAtt[nextDate] && empAtt[nextDate].length > 0);
-          const isSandwiched = prevAbsent || nextAbsent;
+          const prevAbsent = prevDate < todayStr && !(empAtt[prevDate] && empAtt[prevDate].length > 0);
+          const nextAbsent = nextDate < todayStr && !(empAtt[nextDate] && empAtt[nextDate].length > 0);
+          const isSandwiched = !hasWorked && (prevAbsent || nextAbsent);
           if (isSandwiched) {
             if (hasWorked) {
               holidayStatus = 'SANDWICH_WORKED';
@@ -1601,9 +1602,9 @@ async function computeMonthlySalaries(month) {
         } else {
           const prevDate = addDaysIso(dateStr, -1);
           const nextDate = addDaysIso(dateStr, 1);
-          const prevAbsent = prevDate <= todayStr && !(empAtt[prevDate] && empAtt[prevDate].length > 0);
-          const nextAbsent = nextDate <= todayStr && !(empAtt[nextDate] && empAtt[nextDate].length > 0);
-          const isSandwiched = prevAbsent || nextAbsent;
+          const prevAbsent = prevDate < todayStr && !(empAtt[prevDate] && empAtt[prevDate].length > 0);
+          const nextAbsent = nextDate < todayStr && !(empAtt[nextDate] && empAtt[nextDate].length > 0);
+          const isSandwiched = !hasWorked && (prevAbsent || nextAbsent);
 
           paidLeaveDays++;
           if (isSandwiched) {
