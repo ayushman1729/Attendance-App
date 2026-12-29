@@ -165,16 +165,7 @@
       });
       dailyTableBody.querySelectorAll('[data-daily-out]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          manualOutEmpId.value = btn.dataset.dailyOut ? btn.dataset.empId : '';
-          manualOutDate.value = btn.dataset.dailyOut;
-          const isEdit = btn.dataset.mode === 'edit';
-          if (manualOutTitle) manualOutTitle.textContent = isEdit ? 'Edit Check-Out Time' : 'Admin Manual Check-Out';
-          manualOutSub.textContent = `${btn.dataset.empName} • Date: ${btn.dataset.dailyOut}`;
-          manualOutTime.value = btn.dataset.outTime || '18:00';
-          manualOutNote.value = isEdit ? 'Check-Out corrected by Admin' : 'Manual Check-Out by Admin';
-          manualOutPassword.value = '';
-          manualOutModal.classList.remove('hidden');
-          setTimeout(() => manualOutTime.focus(), 50);
+          openManualOutModal(btn.dataset.empId, btn.dataset.empName, btn.dataset.dailyOut, btn.dataset.outTime, btn.dataset.mode);
         });
       });
     } catch (_) {
@@ -1659,6 +1650,7 @@
         window.showToast(data.message, 'success');
         const empId = Number(manualOutEmpId.value);
         hideManualOutModal();
+        loadDailyReport();
         loadReport(empId);
         loadAttendance();
         loadStats();
