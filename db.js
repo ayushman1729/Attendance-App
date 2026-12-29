@@ -286,13 +286,13 @@ async function initDb() {
     ]);
   }
 
-  // Default settings (50m radius, 45 days retention, PIN required)
+  // Default settings (50m radius, 60 days retention, PIN required)
   const defaults = {
     office_name: 'Head Office',
     office_lat: '28.6139',
     office_lng: '77.2090',
     allowed_radius_meters: '50',
-    retention_days: '45',
+    retention_days: '60',
     require_pin: '1',
     last_cleanup_at: now,
     last_cleanup_deleted: '0',
@@ -328,7 +328,7 @@ async function getSettings() {
     office_lat: parseFloat(map.office_lat || '28.6139'),
     office_lng: parseFloat(map.office_lng || '77.2090'),
     allowed_radius_meters: Math.max(10, parseFloat(map.allowed_radius_meters || '50')),
-    retention_days: Math.max(1, parseInt(map.retention_days || '45', 10)),
+    retention_days: Math.max(1, parseInt(map.retention_days || '60', 10)),
     require_pin: map.require_pin === '1',
     last_cleanup_at: map.last_cleanup_at || null,
     last_cleanup_deleted: parseInt(map.last_cleanup_deleted || '0', 10),
@@ -356,7 +356,7 @@ function haversineMeters(lat1, lng1, lat2, lng2) {
 
 async function cleanupOldRecords() {
   const settings = await getSettings();
-  const days = settings.retention_days || 45;
+  const days = settings.retention_days || 60;
   const cutoffDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 
   const oldRows = await queryAll('SELECT id, photo_filename FROM attendance WHERE created_at < ?', [cutoffDate]);
