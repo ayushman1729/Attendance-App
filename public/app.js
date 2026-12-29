@@ -215,11 +215,54 @@ function scMix(a, b, k) {
   );
 }
 
+// Extra stars + shooting star (night) and flying birds (day)
+let scBirds = null;
+(function initSunCardExtras() {
+  const stars = document.getElementById('scStars');
+  const card = document.getElementById('sunCard');
+  const svg = card ? card.querySelector('svg') : null;
+  if (!stars || !svg) return;
+  const NS = 'http://www.w3.org/2000/svg';
+  const mk = (tag, attrs, parent) => {
+    const el = document.createElementNS(NS, tag);
+    for (const k in attrs) el.setAttribute(k, attrs[k]);
+    return parent.appendChild(el);
+  };
+  for (let i = 0; i < 45; i++) {
+    mk('circle', { cx: -110 + ((i * 137.5) % 540), cy: 6 + ((i * 61.8) % 98), r: i % 9 === 0 ? 1.1 : 0.55 }, stars)
+      .style.animationDelay = -(i % 7) * 0.45 + 's';
+  }
+  mk('line', { class: 'sc-shoot', x1: 310, y1: 14, x2: 330, y2: 5 }, stars);
+
+  scBirds = document.createElementNS(NS, 'g');
+  scBirds.setAttribute('class', 'sc-bird');
+  scBirds.innerHTML =
+    '<g class="sc-flock">' +
+    [
+      [0, 46, 1],
+      [-16, 38, 0.8],
+      [-18, 56, 0.7],
+      [-34, 48, 0.6],
+      [-40, 34, 0.55],
+    ]
+      .map(
+        ([x, y, k], i) =>
+          `<g transform="translate(${x} ${y}) scale(${k})"><path style="animation-delay:-${i * 0.17}s" d="M-8 0Q-4-5 0 0Q4-5 8 0"/></g>`
+      )
+      .join('') +
+    '</g>';
+  svg.appendChild(scBirds);
+})();
+
 function drawSunCard(t) {
   const card = document.getElementById('sunCard');
   const sun = document.getElementById('scSun');
   const moon = document.getElementById('scMoon');
   const stars = document.getElementById('scStars');
+  const h1 = document.getElementById('scH1');
+  const h2 = document.getElementById('scH2');
+  const c1 = document.getElementById('scC1');
+  const c2 = document.getElementById('scC2');
   if (!card || !sun || !moon || !stars) return;
 
   const { rise, set } = scSunTimes(t);
@@ -238,15 +281,34 @@ function drawSunCard(t) {
   moon.setAttribute('transform', `translate(${x} ${y})`);
   sun.style.display = isDay ? '' : 'none';
   moon.style.display = isDay ? 'none' : '';
+  if (scBirds) scBirds.style.display = isDay ? '' : 'none';
 
   const edge = Math.max(0, 1 - Math.min(Math.abs(t - rise), Math.abs(t - set)) / 45e5);
-  const [top, bot] = isDay ? ['#1b4f91', '#6fa8d8'] : ['#070b1a', '#1c2750'];
-  card.style.setProperty('--sc-top', scMix(top, '#2c3563', edge));
-  card.style.setProperty('--sc-bottom', scMix(bot, '#d9825a', edge));
+  const light = isDay ? Math.min(1, Math.min(t - rise, set - t) / 54e5) : 0;
+  if (isDay) {
+    card.style.setProperty('--sc-top', scMix('#3d4a86', '#1565c0', light));
+    card.style.setProperty('--sc-bottom', scMix('#f2a266', '#a9dcff', light));
+  } else {
+    card.style.setProperty('--sc-top', scMix('#070b1a', '#2c3563', edge));
+    card.style.setProperty('--sc-bottom', scMix('#1c2750', '#d9825a', edge));
+  }
 
   const h = isDay ? Math.min(1, 4 * p * (1 - p) * 1.4) : 0;
   const glowColor = scMix('#ff5a1f', '#ffe9a8', h);
   card.querySelectorAll('.sc-sg').forEach((e) => e.setAttribute('stop-color', glowColor));
+  if (h1) h1.setAttribute('fill', scMix('#1c2647', '#4f86a8', light));
+  if (h2) h2.setAttribute('fill', scMix('#111730', '#2f6b4f', light));
+  if (c1) c1.setAttribute('opacity', isDay ? String(0.35 + 0.45 * light) : '0');
+  if (c2) c2.setAttribute('opacity', isDay ? String(0.35 + 0.45 * light) : '0');
+
+  const cr = card.getBoundingClientRect();
+  const sr = sun.getBoundingClientRect();
+  card.style.setProperty('--sc-day', isDay ? String(0.35 + 0.65 * light) : '0');
+  if (isDay && cr.width > 0) {
+    card.style.setProperty('--sc-sx', `${sr.left + sr.width / 2 - cr.left}px`);
+    card.style.setProperty('--sc-sy', `${sr.top + sr.height / 2 - cr.top}px`);
+  }
+
   stars.style.opacity = isDay ? '0' : String(1 - edge);
 }
 
