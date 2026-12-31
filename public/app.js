@@ -753,11 +753,12 @@ async function lookupEmployee(rawMobile) {
     const res = await fetch(`/api/employees/lookup/${encodeURIComponent(digits)}`, { headers });
     const data = await res.json();
     if (!res.ok) {
-      // Clear saved session if PIN was changed or employee was deactivated/deleted
+      // Clear saved credentials if PIN was changed or employee was deactivated/deleted
       if (res.status === 401 || res.status === 403 || res.status === 404) {
         try {
           localStorage.removeItem('attendflow_emp_session');
           sessionStorage.removeItem('attendflow_emp_session');
+          localStorage.removeItem('attendflow_emp_pin');
         } catch (_) {}
       }
       empError.textContent = data.error || 'Employee not found.';
@@ -800,9 +801,12 @@ async function lookupEmployee(rawMobile) {
       pinWrapper.classList.add('hidden');
     }
     empPreview.classList.remove('hidden');
-    // Security: save ONLY mobile number in localStorage (never store PIN/password in browser!)
+    // Save mobile number & password in localStorage so employee only needs to tap Login (auto-logout still applies)
     try {
       localStorage.setItem('attendflow_emp_mobile', data.employee.mobile);
+      if (pinVal) {
+        localStorage.setItem('attendflow_emp_pin', pinVal);
+      }
       localStorage.removeItem('attendflow_emp_session');
       sessionStorage.removeItem('attendflow_emp_session');
     } catch (_) {}
@@ -839,6 +843,7 @@ if (empLogoutBtn) {
     state.employee = null;
     try {
       localStorage.removeItem('attendflow_emp_mobile');
+      localStorage.removeItem('attendflow_emp_pin');
       localStorage.removeItem('attendflow_emp_session');
       sessionStorage.removeItem('attendflow_emp_session');
     } catch (_) {}
@@ -1269,7 +1274,6 @@ function clearEmployeeSessionOnIdle() {
     empIdleTimer = null;
   }
   stopCamera();
-  if (pinInput) pinInput.value = '';
   empPreview.classList.add('hidden');
   empError.classList.add('hidden');
   if (myHistoryCard) myHistoryCard.classList.add('hidden');
@@ -1308,18 +1312,19 @@ document.addEventListener('visibilitychange', () => {
 
 setInterval(checkEmpIdleExpired, 30000);
 
-// Initialize on load (prefill ONLY saved mobile number; require PIN again on refresh)
+// Initialize on load (prefill saved mobile & password; employee still taps Login & Show My Data)
 loadPublicConfig().then(() => {
   try {
-    // Wipe any legacy saved PIN session immediately
+    // Wipe any legacy saved session immediately
     localStorage.removeItem('attendflow_emp_session');
     sessionStorage.removeItem('attendflow_emp_session');
     const savedMobile = localStorage.getItem('attendflow_emp_mobile') || '';
+    const savedPin = localStorage.getItem('attendflow_emp_pin') || '';
     if (savedMobile && /^\d{10}$/.test(savedMobile)) {
       mobileInput.value = savedMobile;
       if (pinInput) {
-        pinInput.value = '';
-        pinInput.focus();
+        pinInput.value = savedPin;
+        if (!savedPin) pinInput.focus();
       }
     }
   } catch (_) {}
