@@ -1,11 +1,11 @@
 // AttendFlow Service Worker — enables PWA installation while keeping all API calls strictly live
-const CACHE_NAME = 'attendflow-shell-v1';
+const CACHE_NAME = 'attendflow-shell-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
-      cache.addAll(['/manifest.json', '/icon-192.png', '/icon-512.png']).catch(() => {})
+      cache.addAll(['/', '/manifest.json', '/icon-192.png', '/icon-512.png']).catch(() => {})
     )
   );
 });

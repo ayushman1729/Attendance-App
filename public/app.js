@@ -1312,6 +1312,34 @@ document.addEventListener('visibilitychange', () => {
 
 setInterval(checkEmpIdleExpired, 30000);
 
+// PWA Install Prompt button
+let deferredInstallPrompt = null;
+const installAppBanner = document.getElementById('installAppBanner');
+const installAppBtn = document.getElementById('installAppBtn');
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  if (installAppBanner) installAppBanner.classList.remove('hidden');
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  if (installAppBanner) installAppBanner.classList.add('hidden');
+});
+
+if (installAppBtn) {
+  installAppBtn.addEventListener('click', async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    const { outcome } = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    if (outcome === 'accepted' && installAppBanner) {
+      installAppBanner.classList.add('hidden');
+    }
+  });
+}
+
 // Initialize on load (prefill saved mobile & password; employee still taps Login & Show My Data)
 loadPublicConfig().then(() => {
   try {
