@@ -1668,14 +1668,17 @@
     });
   }
 
-  // Toggle Edit Attendance buttons in Daily & Monthly reports
+  // Toggle Edit Attendance buttons in Daily & Monthly reports (clean icon toggle)
+  const EDIT_ICON_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
+  const DONE_ICON_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
   function wireEditModeToggle(btnId, tabId) {
     const btn = document.getElementById(btnId);
     const tab = document.getElementById(tabId);
     if (!btn || !tab) return;
     btn.addEventListener('click', () => {
       const hidden = tab.classList.toggle('hide-edit-actions');
-      btn.textContent = hidden ? 'Edit Attendance' : 'Done Editing';
+      btn.innerHTML = hidden ? EDIT_ICON_SVG : `${DONE_ICON_SVG}<span>Done</span>`;
+      btn.title = hidden ? 'Edit / Mark Attendance' : 'Hide Edit Buttons';
       btn.classList.toggle('btn-outline', hidden);
       btn.classList.toggle('btn-primary', !hidden);
     });
