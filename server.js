@@ -2237,6 +2237,62 @@ app.delete('/api/admin/finance/:id', requireAdmin, async (req, res) => {
   }
 });
 
+app.get('/api/admin/finance/export-xlsx', async (req, res) => {
+  try {
+    const token = req.query.token || getBearerToken(req);
+    if (!token) return res.status(401).json({ error: 'Authentication required.' });
+    const session = await queryOne('SELECT expires_at FROM sessions WHERE token = ?', [String(token)]);
+    if (!session || new Date(session.expires_at).getTime() < Date.now()) {
+      return res.status(401).json({ error: 'Session expired.' });
+    }
+    const todayStr = getTodayDateString();
+    const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? String(req.query.month) : todayStr.slice(0, 7);
+    const salaryData = await computeMonthlySalaries(month);
+    const staffSalary = Math.round((salaryData.summary?.total_gross || 0) * 100) / 100;
+    const entries = await queryAll(
+      'SELECT entry_type, title, amount, date, note FROM business_entries WHERE month = ? ORDER BY date DESC, id DESC',
+      [month]
+    );
+
+    let totalEarnings = 0;
+    let totalEmi = 0;
+    let totalOther = 0;
+    const excelRows = [
+      { Date: month, Type: 'SALARY (AUTO)', Title: 'Total Staff Salary', 'Amount (₹)': staffSalary, Note: 'Auto-synced from Salary tab' },
+    ];
+    for (const e of entries) {
+      const amt = Number(e.amount) || 0;
+      if (e.entry_type === 'EARNING') totalEarnings += amt;
+      else if (e.entry_type === 'EMI') totalEmi += amt;
+      else totalOther += amt;
+      excelRows.push({
+        Date: e.date,
+        Type: e.entry_type,
+        Title: e.title,
+        'Amount (₹)': amt,
+        Note: e.note || '',
+      });
+    }
+    const totalExp = Math.round((staffSalary + totalEmi + totalOther) * 100) / 100;
+    const netProfit = Math.round((totalEarnings - totalExp) * 100) / 100;
+    excelRows.push({ Date: '', Type: '', Title: '', 'Amount (₹)': '', Note: '' });
+    excelRows.push({ Date: month, Type: 'SUMMARY', Title: 'Total Earnings', 'Amount (₹)': Math.round(totalEarnings * 100) / 100, Note: '' });
+    excelRows.push({ Date: month, Type: 'SUMMARY', Title: 'Total Expenses (Salary + EMI + Other)', 'Amount (₹)': totalExp, Note: `EMI: ₹${totalEmi}, Other: ₹${totalOther}` });
+    excelRows.push({ Date: month, Type: 'SUMMARY', Title: 'Net Profit / Savings', 'Amount (₹)': netProfit, Note: '' });
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(excelRows);
+    XLSX.utils.book_append_sheet(wb, ws, 'Expenses & Profit');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="expenses_profit_${month}.xlsx"`);
+    res.send(buf);
+  } catch (err) {
+    console.error('Finance export error:', err);
+    res.status(500).json({ error: 'Failed to export expenses & profit.' });
+  }
+});
+
 // ================= ADMIN CUSTOMER DUES & REMINDERS =================
 
 app.get('/api/admin/dues', requireAdmin, async (req, res) => {
@@ -2401,6 +2457,60 @@ app.delete('/api/admin/dues/:id', requireAdmin, async (req, res) => {
   } catch (err) {
     console.error('Delete customer due error:', err);
     res.status(500).json({ error: 'Failed to delete customer due.' });
+  }
+});
+
+app.get('/api/admin/dues/export-xlsx', async (req, res) => {
+  try {
+    const token = req.query.token || getBearerToken(req);
+    if (!token) return res.status(401).json({ error: 'Authentication required.' });
+    const session = await queryOne('SELECT expires_at FROM sessions WHERE token = ?', [String(token)]);
+    if (!session || new Date(session.expires_at).getTime() < Date.now()) {
+      return res.status(401).json({ error: 'Session expired.' });
+    }
+    const todayStr = getTodayDateString();
+    const filter = String(req.query.filter || 'PENDING').toUpperCase();
+    const rows = await queryAll(
+      'SELECT customer_name, mobile, amount, paid_amount, due_date, note, status FROM customer_dues ORDER BY status ASC, due_date ASC, id DESC'
+    );
+
+    const filtered = rows.filter((r) => {
+      if (filter === 'PENDING') return r.status === 'PENDING';
+      if (filter === 'ALERT') return r.status === 'PENDING' && r.due_date <= todayStr;
+      if (filter === 'PAID') return r.status === 'PAID';
+      return true;
+    });
+
+    const excelRows = filtered.map((r) => {
+      const amt = Number(r.amount) || 0;
+      const paid = Number(r.paid_amount) || 0;
+      const remaining = Math.max(0, Math.round((amt - paid) * 100) / 100);
+      let statusLabel = 'Upcoming';
+      if (r.status === 'PAID') statusLabel = 'Paid';
+      else if (r.due_date < todayStr) statusLabel = 'Overdue';
+      else if (r.due_date === todayStr) statusLabel = 'Due Today';
+      return {
+        'Customer Name': r.customer_name,
+        Mobile: r.mobile,
+        'Total Due (₹)': amt,
+        'Paid (₹)': paid,
+        'Remaining Due (₹)': r.status === 'PAID' ? 0 : remaining,
+        'Reminder Date': r.due_date,
+        Status: statusLabel,
+        Note: r.note || '',
+      };
+    });
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(excelRows);
+    XLSX.utils.book_append_sheet(wb, ws, 'Customer Dues');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="customer_dues_${todayStr}.xlsx"`);
+    res.send(buf);
+  } catch (err) {
+    console.error('Dues export error:', err);
+    res.status(500).json({ error: 'Failed to export customer dues.' });
   }
 });
 

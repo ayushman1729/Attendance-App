@@ -1501,6 +1501,7 @@
   const duesAlertText = document.getElementById('duesAlertText');
   const duesAlertViewBtn = document.getElementById('duesAlertViewBtn');
   const duesFilterSelect = document.getElementById('duesFilterSelect');
+  const exportDuesXlsxBtn = document.getElementById('exportDuesXlsxBtn');
   const addDueBtn = document.getElementById('addDueBtn');
   const duesTotalPending = document.getElementById('duesTotalPending');
   const duesOverdueCount = document.getElementById('duesOverdueCount');
@@ -1695,6 +1696,16 @@
     if (dueModal) dueModal.classList.add('hidden');
   }
   if (duesFilterSelect) duesFilterSelect.addEventListener('change', renderDuesTable);
+  if (exportDuesXlsxBtn) {
+    exportDuesXlsxBtn.addEventListener('click', () => {
+      const filter = duesFilterSelect ? duesFilterSelect.value : 'PENDING';
+      const token = encodeURIComponent(getToken());
+      const a = document.createElement('a');
+      a.href = `/api/admin/dues/export-xlsx?filter=${encodeURIComponent(filter)}&token=${token}`;
+      a.click();
+      window.showToast('Downloading Customer Dues Excel (.xlsx)...', 'success');
+    });
+  }
   if (addDueBtn) addDueBtn.addEventListener('click', () => openDueModal(null));
   if (closeDueModal) closeDueModal.addEventListener('click', hideDueModal);
   if (cancelDueModal) cancelDueModal.addEventListener('click', hideDueModal);
@@ -1732,6 +1743,7 @@
   const finMonthInput = document.getElementById('finMonthInput');
   const finLoadBtn = document.getElementById('finLoadBtn');
   const finCopyEmiBtn = document.getElementById('finCopyEmiBtn');
+  const exportFinanceXlsxBtn = document.getElementById('exportFinanceXlsxBtn');
   const finAddBtn = document.getElementById('finAddBtn');
   const finTotalEarn = document.getElementById('finTotalEarn');
   const finStaffSalary = document.getElementById('finStaffSalary');
@@ -1863,6 +1875,16 @@
 
   if (finLoadBtn) finLoadBtn.addEventListener('click', loadFinance);
   if (finMonthInput) finMonthInput.addEventListener('change', loadFinance);
+  if (exportFinanceXlsxBtn) {
+    exportFinanceXlsxBtn.addEventListener('click', () => {
+      const month = finMonthInput ? finMonthInput.value : getTodayIST().slice(0, 7);
+      const token = encodeURIComponent(getToken());
+      const a = document.createElement('a');
+      a.href = `/api/admin/finance/export-xlsx?month=${encodeURIComponent(month)}&token=${token}`;
+      a.click();
+      window.showToast('Downloading Expenses & Profit Excel (.xlsx)...', 'success');
+    });
+  }
   if (finAddBtn) finAddBtn.addEventListener('click', () => openFinanceModal(null));
   if (closeFinanceModal) closeFinanceModal.addEventListener('click', hideFinanceModal);
   if (cancelFinanceModal) cancelFinanceModal.addEventListener('click', hideFinanceModal);

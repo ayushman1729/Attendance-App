@@ -766,6 +766,7 @@
               </div>
               <button id="finLoadBtn" class="btn btn-primary" type="button">Load</button>
               <button id="finCopyEmiBtn" class="btn btn-outline" type="button">Copy Last Month EMI</button>
+              <button id="exportFinanceXlsxBtn" class="btn btn-outline" type="button">Download Excel</button>
               <button id="finAddBtn" class="btn btn-success" type="button">+ Add Entry</button>
             </div>
 
@@ -828,6 +829,7 @@
                   <option value="ALL">All</option>
                 </select>
               </div>
+              <button id="exportDuesXlsxBtn" class="btn btn-success" type="button">Download Excel</button>
               <button id="addDueBtn" class="btn btn-primary" type="button">+ Add Customer Due</button>
             </div>
 
@@ -1392,7 +1394,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="app.js?v=20270101b"></script>
-  <script src="admin.js?v=20270102d"></script>
+  <script src="admin.js?v=20270102e"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
