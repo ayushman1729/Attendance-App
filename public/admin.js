@@ -115,10 +115,13 @@
             </tr>`;
           }
           if (r.holiday_status === 'SANDWICH' && r.scan_count === 0) {
+            const markBtn = !isFuture
+              ? `<div style="margin-top:4px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-daily-mark="${data.date}" data-emp-id="${r.employee_id}" data-emp-name="${escapeHtml(r.name)}">+ Mark Present</button></div>`
+              : '';
             return `<tr>
               <td><button type="button" data-daily-emp="${r.employee_id}" style="background:none;border:none;padding:0;color:var(--primary);font-weight:700;cursor:pointer;text-align:left;font-family:inherit;">${escapeHtml(r.name)}</button><div style="font-size:0.74rem;color:var(--text-muted);">${escapeHtml(r.employee_code)}</div></td>
               <td>${badge}</td><td>—</td><td>—</td>
-              <td style="font-weight:700;color:var(--danger);white-space:nowrap;">0 hr (Cancelled)</td>
+              <td style="font-weight:700;color:var(--danger);white-space:nowrap;">0 hr (Cancelled)${markBtn}</td>
             </tr>`;
           }
 
@@ -135,7 +138,9 @@
             : '18:00';
           const manualBtn = r.status === 'PRESENT'
             ? `<div style="margin-top:4px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-daily-out="${data.date}" data-emp-id="${r.employee_id}" data-emp-name="${escapeHtml(r.name)}" data-out-time="${prefillTime}" data-mode="${hasOpen ? 'add' : 'edit'}">${hasOpen ? '+ Mark Out' : 'Edit Out'}</button></div>`
-            : '';
+            : (r.status === 'ABSENT' && !isFuture)
+              ? `<div style="margin-top:4px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-daily-mark="${data.date}" data-emp-id="${r.employee_id}" data-emp-name="${escapeHtml(r.name)}">+ Mark Present</button></div>`
+              : '';
 
           const totalCol = multi
             ? sessions.map((s) => `<div style="white-space:nowrap;line-height:1.5;color:var(--text-muted);font-size:0.78rem;">${s.check_out ? fmtDuration(s.duration_minutes) : s.missed_out ? `<span style="color:var(--danger);font-weight:700;">${fmtDuration(s.duration_minutes)} (Missed)</span>` : '<span style="color:var(--success);">Active</span>'}</div>`).join('') +
@@ -166,6 +171,11 @@
       dailyTableBody.querySelectorAll('[data-daily-out]').forEach((btn) => {
         btn.addEventListener('click', () => {
           openManualOutModal(btn.dataset.empId, btn.dataset.empName, btn.dataset.dailyOut, btn.dataset.outTime, btn.dataset.mode);
+        });
+      });
+      dailyTableBody.querySelectorAll('[data-daily-mark]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          openManualMarkModal(btn.dataset.empId, btn.dataset.empName, btn.dataset.dailyMark);
         });
       });
     } catch (_) {
@@ -727,7 +737,7 @@
                 <td style="vertical-align:top;">${badge}</td>
                 <td style="vertical-align:top;">—</td>
                 <td style="vertical-align:top;">—</td>
-                <td style="vertical-align:top;font-weight:700;color:var(--danger);white-space:nowrap;">0 hr (Cancelled)</td>
+                <td style="vertical-align:top;font-weight:700;color:var(--danger);white-space:nowrap;">0 hr (Cancelled)<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-manual-mark="${d.date}" data-emp-id="${data.employee.id}" data-emp-name="${escapeHtml(data.employee.name)}">+ Mark Present</button></div></td>
               </tr>
             `;
           }
@@ -761,7 +771,9 @@
           const manualBtn =
             d.status === 'PRESENT'
               ? `<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-manual-out="${d.date}" data-emp-id="${data.employee.id}" data-emp-name="${escapeHtml(data.employee.name)}" data-out-time="${prefillTime}" data-mode="${hasOpen ? 'add' : 'edit'}">${hasOpen ? '+ Mark Out' : 'Edit Out'}</button></div>`
-              : '';
+              : d.status === 'ABSENT'
+                ? `<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-manual-mark="${d.date}" data-emp-id="${data.employee.id}" data-emp-name="${escapeHtml(data.employee.name)}">+ Mark Present</button></div>`
+                : '';
           const totalCol = multi
             ? sessions
                 .map(
@@ -801,6 +813,11 @@
       reportTableBody.querySelectorAll('[data-manual-out]').forEach((btn) => {
         btn.addEventListener('click', () => {
           openManualOutModal(btn.dataset.empId, btn.dataset.empName, btn.dataset.manualOut, btn.dataset.outTime, btn.dataset.mode);
+        });
+      });
+      reportTableBody.querySelectorAll('[data-manual-mark]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          openManualMarkModal(btn.dataset.empId, btn.dataset.empName, btn.dataset.manualMark);
         });
       });
     } catch (_) {
@@ -1669,6 +1686,77 @@
       } catch (_) {
         manualOutError.textContent = 'Network error. Please try again.';
         manualOutError.classList.remove('hidden');
+      }
+    });
+  }
+
+  // Admin Manual Full Attendance Modal
+  const manualMarkModal = document.getElementById('manualMarkModal');
+  const closeManualMarkModal = document.getElementById('closeManualMarkModal');
+  const cancelManualMarkBtn = document.getElementById('cancelManualMarkBtn');
+  const manualMarkForm = document.getElementById('manualMarkForm');
+  const manualMarkEmpId = document.getElementById('manualMarkEmpId');
+  const manualMarkDate = document.getElementById('manualMarkDate');
+  const manualMarkText = document.getElementById('manualMarkText');
+  const manualMarkInTime = document.getElementById('manualMarkInTime');
+  const manualMarkOutTime = document.getElementById('manualMarkOutTime');
+  const manualMarkNote = document.getElementById('manualMarkNote');
+  const manualMarkPassword = document.getElementById('manualMarkPassword');
+  const manualMarkError = document.getElementById('manualMarkError');
+
+  function openManualMarkModal(empId, empName, date) {
+    if (!manualMarkModal) return;
+    manualMarkEmpId.value = empId;
+    manualMarkDate.value = date;
+    manualMarkText.innerHTML = `Mark Present for <strong>${escapeHtml(empName)}</strong> on <strong>${escapeHtml(date)}</strong> (24-hour IST, e.g. 09:30 to 18:00).`;
+    manualMarkInTime.value = '09:30';
+    manualMarkOutTime.value = '18:00';
+    manualMarkNote.value = '';
+    manualMarkPassword.value = '';
+    manualMarkError.classList.add('hidden');
+    manualMarkModal.classList.remove('hidden');
+    setTimeout(() => manualMarkInTime.focus(), 50);
+  }
+  function hideManualMarkModal() {
+    if (!manualMarkModal) return;
+    manualMarkModal.classList.add('hidden');
+    manualMarkPassword.value = '';
+    manualMarkError.classList.add('hidden');
+  }
+  if (closeManualMarkModal) closeManualMarkModal.addEventListener('click', hideManualMarkModal);
+  if (cancelManualMarkBtn) cancelManualMarkBtn.addEventListener('click', hideManualMarkModal);
+  if (manualMarkForm) {
+    manualMarkForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      manualMarkError.classList.add('hidden');
+      try {
+        const res = await apiFetch('/api/admin/attendance/manual-mark', {
+          method: 'POST',
+          body: JSON.stringify({
+            employee_id: Number(manualMarkEmpId.value),
+            date: manualMarkDate.value,
+            in_time: manualMarkInTime.value,
+            out_time: manualMarkOutTime.value,
+            note: manualMarkNote.value.trim(),
+            admin_password: manualMarkPassword.value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          manualMarkError.textContent = data.error || 'Could not save manual attendance.';
+          manualMarkError.classList.remove('hidden');
+          return;
+        }
+        window.showToast(data.message, 'success');
+        const empId = Number(manualMarkEmpId.value);
+        hideManualMarkModal();
+        loadDailyReport();
+        loadReport(empId);
+        loadAttendance();
+        loadStats();
+      } catch (_) {
+        manualMarkError.textContent = 'Network error. Please try again.';
+        manualMarkError.classList.remove('hidden');
       }
     });
   }
