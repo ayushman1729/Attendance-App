@@ -508,7 +508,25 @@
   });
 
   async function refreshAll() {
-    await Promise.all([loadStats(), loadAttendance(), loadEmployees(), loadSettings()]);
+    if (refreshAdminBtn) {
+      refreshAdminBtn.disabled = true;
+      refreshAdminBtn.textContent = 'Refreshing...';
+    }
+    try {
+      const activeTab = document.querySelector('.tab-btn.active')?.dataset.tab;
+      const tasks = [loadStats(), loadAttendance(), loadEmployees(), loadSettings()];
+      if (activeTab === 'daily') tasks.push(loadDailyReport());
+      else if (activeTab === 'report' && reportEmployeeSelect && reportEmployeeSelect.value) tasks.push(loadReport());
+      else if (activeTab === 'advances') tasks.push(loadAdvances());
+      else if (activeTab === 'salary') tasks.push(loadSalaries());
+      await Promise.all(tasks);
+      window.showToast('Dashboard refreshed.', 'success');
+    } finally {
+      if (refreshAdminBtn) {
+        refreshAdminBtn.disabled = false;
+        refreshAdminBtn.textContent = 'Refresh';
+      }
+    }
   }
 
   async function loadStats() {
