@@ -117,7 +117,7 @@
           }
           if (r.holiday_status === 'SANDWICH' && r.scan_count === 0) {
             const markBtn = !isFuture
-              ? `<div style="margin-top:4px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-daily-mark="${data.date}" data-emp-id="${r.employee_id}" data-emp-name="${escapeHtml(r.name)}">+ Mark Present</button></div>`
+              ? `<div class="edit-action-wrap" style="margin-top:4px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-daily-mark="${data.date}" data-emp-id="${r.employee_id}" data-emp-name="${escapeHtml(r.name)}">+ Mark Present</button></div>`
               : '';
             return `<tr>
               <td><button type="button" data-daily-emp="${r.employee_id}" style="background:none;border:none;padding:0;color:var(--primary);font-weight:700;cursor:pointer;text-align:left;font-family:inherit;">${escapeHtml(r.name)}</button><div style="font-size:0.74rem;color:var(--text-muted);">${escapeHtml(r.employee_code)}</div></td>
@@ -142,10 +142,10 @@
             : '18:00';
           const manualBtn = r.status === 'PRESENT'
             ? hasOpen
-              ? `<div style="margin-top:4px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-daily-out="${data.date}" data-emp-id="${r.employee_id}" data-emp-name="${escapeHtml(r.name)}" data-out-time="${prefillOut}" data-mode="add">+ Mark Out</button></div>`
-              : `<div style="margin-top:4px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-daily-mark="${data.date}" data-emp-id="${r.employee_id}" data-emp-name="${escapeHtml(r.name)}" data-in-time="${prefillIn}" data-out-time="${prefillOut}" data-mode="edit">Edit</button></div>`
+              ? `<div class="edit-action-wrap" style="margin-top:4px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-daily-out="${data.date}" data-emp-id="${r.employee_id}" data-emp-name="${escapeHtml(r.name)}" data-out-time="${prefillOut}" data-mode="add">+ Mark Out</button></div>`
+              : `<div class="edit-action-wrap" style="margin-top:4px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-daily-mark="${data.date}" data-emp-id="${r.employee_id}" data-emp-name="${escapeHtml(r.name)}" data-in-time="${prefillIn}" data-out-time="${prefillOut}" data-mode="edit">Edit</button></div>`
             : (r.status === 'ABSENT' && !isFuture)
-              ? `<div style="margin-top:4px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-daily-mark="${data.date}" data-emp-id="${r.employee_id}" data-emp-name="${escapeHtml(r.name)}" data-mode="add">+ Mark Present</button></div>`
+              ? `<div class="edit-action-wrap" style="margin-top:4px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-daily-mark="${data.date}" data-emp-id="${r.employee_id}" data-emp-name="${escapeHtml(r.name)}" data-mode="add">+ Mark Present</button></div>`
               : '';
 
           const totalCol = multi
@@ -768,7 +768,7 @@
                 <td style="vertical-align:top;">${badge}</td>
                 <td style="vertical-align:top;">—</td>
                 <td style="vertical-align:top;">—</td>
-                <td style="vertical-align:top;font-weight:700;color:var(--danger);white-space:nowrap;">0 hr (Cancelled)<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-manual-mark="${d.date}" data-emp-id="${data.employee.id}" data-emp-name="${escapeHtml(data.employee.name)}">+ Mark Present</button></div></td>
+                <td style="vertical-align:top;font-weight:700;color:var(--danger);white-space:nowrap;">0 hr (Cancelled)<div class="edit-action-wrap" style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-manual-mark="${d.date}" data-emp-id="${data.employee.id}" data-emp-name="${escapeHtml(data.employee.name)}">+ Mark Present</button></div></td>
               </tr>
             `;
           }
@@ -805,10 +805,10 @@
           const manualBtn =
             d.status === 'PRESENT'
               ? hasOpen
-                ? `<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-manual-out="${d.date}" data-emp-id="${data.employee.id}" data-emp-name="${escapeHtml(data.employee.name)}" data-out-time="${prefillOut}" data-mode="add">+ Mark Out</button></div>`
-                : `<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-manual-mark="${d.date}" data-emp-id="${data.employee.id}" data-emp-name="${escapeHtml(data.employee.name)}" data-in-time="${prefillIn}" data-out-time="${prefillOut}" data-mode="edit">Edit</button></div>`
+                ? `<div class="edit-action-wrap" style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-manual-out="${d.date}" data-emp-id="${data.employee.id}" data-emp-name="${escapeHtml(data.employee.name)}" data-out-time="${prefillOut}" data-mode="add">+ Mark Out</button></div>`
+                : `<div class="edit-action-wrap" style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-manual-mark="${d.date}" data-emp-id="${data.employee.id}" data-emp-name="${escapeHtml(data.employee.name)}" data-in-time="${prefillIn}" data-out-time="${prefillOut}" data-mode="edit">Edit</button></div>`
               : d.status === 'ABSENT'
-                ? `<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-manual-mark="${d.date}" data-emp-id="${data.employee.id}" data-emp-name="${escapeHtml(data.employee.name)}" data-mode="add">+ Mark Present</button></div>`
+                ? `<div class="edit-action-wrap" style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-manual-mark="${d.date}" data-emp-id="${data.employee.id}" data-emp-name="${escapeHtml(data.employee.name)}" data-mode="add">+ Mark Present</button></div>`
                 : '';
           const totalCol = multi
             ? sessions
@@ -1667,6 +1667,21 @@
       }
     });
   }
+
+  // Toggle Edit Attendance buttons in Daily & Monthly reports
+  function wireEditModeToggle(btnId, tabId) {
+    const btn = document.getElementById(btnId);
+    const tab = document.getElementById(tabId);
+    if (!btn || !tab) return;
+    btn.addEventListener('click', () => {
+      const hidden = tab.classList.toggle('hide-edit-actions');
+      btn.textContent = hidden ? 'Edit Attendance' : 'Done Editing';
+      btn.classList.toggle('btn-outline', hidden);
+      btn.classList.toggle('btn-primary', !hidden);
+    });
+  }
+  wireEditModeToggle('toggleDailyEditBtn', 'tab-daily');
+  wireEditModeToggle('toggleReportEditBtn', 'tab-report');
 
   // 12-hour AM/PM time picker helpers
   function populate12hSelects(hourSel, minSel) {

@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="AttendFlow" />
-  <link rel="stylesheet" href="styles.css?v=20261229d" />
+  <link rel="stylesheet" href="styles.css?v=20270101a" />
 </head>
 <body>
   <!-- Header -->
@@ -504,7 +504,7 @@
         </div>
 
         <!-- Tab: Daily Report (All Staff) -->
-        <div id="tab-daily" class="card hidden">
+        <div id="tab-daily" class="card hidden hide-edit-actions">
           <div class="toolbar">
             <div class="toolbar-field" style="max-width:170px;">
               <label class="field-label" for="dailyReportDate">Select Date</label>
@@ -512,6 +512,7 @@
             </div>
             <button id="loadDailyReportBtn" class="btn btn-primary" type="button">View Date</button>
             <button id="dailyTodayBtn" class="btn btn-outline" type="button">Today</button>
+            <button id="toggleDailyEditBtn" class="btn btn-outline" type="button">Edit Attendance</button>
           </div>
 
           <div id="dailySummaryBar" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;font-size:0.82rem;font-weight:600;"></div>
@@ -535,7 +536,7 @@
         </div>
 
         <!-- Tab: Monthly Report -->
-        <div id="tab-report" class="card hidden">
+        <div id="tab-report" class="card hidden hide-edit-actions">
           <div class="toolbar">
             <div class="toolbar-field">
               <label class="field-label" for="reportEmployeeSelect">Select Employee</label>
@@ -549,6 +550,7 @@
             </div>
             <button id="loadReportBtn" class="btn btn-primary" type="button">View Report</button>
             <button id="exportReportCsvBtn" class="btn btn-outline" type="button" disabled>Export CSV</button>
+            <button id="toggleReportEditBtn" class="btn btn-outline" type="button">Edit Attendance</button>
           </div>
 
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;padding:12px 14px;background:var(--surface-subtle);border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:16px;">
@@ -1171,7 +1173,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="app.js?v=20261231b"></script>
-  <script src="admin.js?v=20270101e"></script>
+  <script src="admin.js?v=20270101f"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
