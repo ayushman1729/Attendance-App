@@ -86,6 +86,7 @@
         day: '2-digit',
       }).format(new Date());
       const isPast = data.date < todayIso;
+      const isFuture = data.date > todayIso;
 
       dailyTableBody.innerHTML = (data.rows || [])
         .map((r) => {
