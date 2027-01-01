@@ -1534,6 +1534,14 @@ app.post('/api/admin/advances', requireAdmin, async (req, res) => {
 
 app.delete('/api/admin/advances', requireAdmin, async (req, res) => {
   try {
+    const adminPassword = String(req.headers['x-admin-password'] || (req.body && req.body.admin_password) || '');
+    if (!adminPassword) {
+      return res.status(401).json({ error: 'Admin password is required to clear all advances.' });
+    }
+    const admin = await queryOne('SELECT password_hash FROM admins WHERE id = ?', [req.admin.id]);
+    if (!admin || !verifyPassword(adminPassword, admin.password_hash)) {
+      return res.status(401).json({ error: 'Wrong admin password.' });
+    }
     const info = await execute('DELETE FROM advances');
     res.json({ message: `Cleared ${info.changes || 0} advance entries.` });
   } catch (err) {

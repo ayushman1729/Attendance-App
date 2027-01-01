@@ -1595,9 +1595,13 @@
   if (openAddAdvanceBtn) openAddAdvanceBtn.addEventListener('click', () => openAdvanceModal());
   if (clearAllAdvancesBtn) {
     clearAllAdvancesBtn.addEventListener('click', async () => {
-      if (!confirm('Clear ALL advance & payment history for all employees?')) return;
+      const pwd = prompt('Enter Admin Password to clear ALL advance & payment history:');
+      if (!pwd) return;
       try {
-        const r = await apiFetch('/api/admin/advances', { method: 'DELETE' });
+        const r = await apiFetch('/api/admin/advances', {
+          method: 'DELETE',
+          headers: { 'x-admin-password': pwd },
+        });
         const d = await r.json();
         if (r.ok) {
           window.showToast(d.message, 'success');
