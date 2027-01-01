@@ -992,8 +992,16 @@
         <input id="manualOutEmpId" type="hidden" />
         <input id="manualOutDate" type="hidden" />
         <div class="field">
-          <label class="field-label" for="manualOutTime">Check-Out Time (IST)</label>
-          <input id="manualOutTime" type="time" required value="18:00" />
+          <label class="field-label">Check-Out Time (IST)</label>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <select id="manualOutHour" aria-label="Check-Out Hour" style="flex:1;"></select>
+            <span style="font-weight:700;">:</span>
+            <select id="manualOutMin" aria-label="Check-Out Minute" style="flex:1;"></select>
+            <select id="manualOutAmPm" aria-label="Check-Out AM/PM" style="flex:1;">
+              <option value="AM">AM</option>
+              <option value="PM" selected>PM</option>
+            </select>
+          </div>
         </div>
         <div class="field">
           <label class="field-label" for="manualOutNote">Note (Optional)</label>
@@ -1018,28 +1026,46 @@
     </div>
   </div>
 
-  <!-- Admin Manual Full Attendance Modal -->
+  <!-- Admin Manual / Edit Full Attendance Modal -->
   <div id="manualMarkModal" class="modal-backdrop hidden">
     <div class="modal">
       <div class="modal-header">
-        <div class="modal-title">Mark Past / Manual Attendance</div>
+        <div id="manualMarkTitle" class="modal-title">Edit / Mark Attendance</div>
         <button id="closeManualMarkModal" class="modal-close" type="button">&times;</button>
       </div>
       <p id="manualMarkText" style="font-size:0.86rem;color:var(--text-muted);margin-bottom:14px;">
-        Add Check-In and Check-Out time for this employee.
+        Set Check-In and Check-Out time for this employee.
       </p>
       <form id="manualMarkForm">
         <input id="manualMarkEmpId" type="hidden" />
         <input id="manualMarkDate" type="hidden" />
-        <div class="form-grid" style="margin-bottom:10px;">
-          <div class="field" style="margin-bottom:0;">
-            <label class="field-label" for="manualMarkInTime">Check-In Time (IST)</label>
-            <input id="manualMarkInTime" type="time" required value="09:30" />
+        <input id="manualMarkMode" type="hidden" value="add" />
+        <div class="field">
+          <label class="field-label">Check-In Time (IST)</label>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <select id="manualMarkInHour" aria-label="Check-In Hour" style="flex:1;"></select>
+            <span style="font-weight:700;">:</span>
+            <select id="manualMarkInMin" aria-label="Check-In Minute" style="flex:1;"></select>
+            <select id="manualMarkInAmPm" aria-label="Check-In AM/PM" style="flex:1;">
+              <option value="AM" selected>AM</option>
+              <option value="PM">PM</option>
+            </select>
           </div>
-          <div class="field" style="margin-bottom:0;">
-            <label class="field-label" for="manualMarkOutTime">Check-Out Time (IST)</label>
-            <input id="manualMarkOutTime" type="time" required value="18:00" />
+        </div>
+        <div class="field">
+          <label class="field-label">Check-Out Time (IST)</label>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <select id="manualMarkOutHour" aria-label="Check-Out Hour" style="flex:1;"></select>
+            <span style="font-weight:700;">:</span>
+            <select id="manualMarkOutMin" aria-label="Check-Out Minute" style="flex:1;"></select>
+            <select id="manualMarkOutAmPm" aria-label="Check-Out AM/PM" style="flex:1;">
+              <option value="AM">AM</option>
+              <option value="PM" selected>PM</option>
+            </select>
           </div>
+        </div>
+        <div id="manualMarkTotalPreview" style="margin-bottom:12px;padding:8px 12px;border-radius:8px;background:var(--bg);font-size:0.86rem;font-weight:700;color:var(--primary);">
+          Total Working Time: 8 hr 30 min
         </div>
         <div class="field">
           <label class="field-label" for="manualMarkNote">Note (Optional)</label>
@@ -1145,7 +1171,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="app.js?v=20261231b"></script>
-  <script src="admin.js?v=20270101d"></script>
+  <script src="admin.js?v=20270101e"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
