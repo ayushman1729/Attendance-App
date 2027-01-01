@@ -1576,6 +1576,9 @@
 
     duesTableBody.querySelectorAll('[data-due-paid]').forEach((btn) => {
       btn.addEventListener('click', async () => {
+        const item = lastDuesRows.find((x) => String(x.id) === btn.dataset.duePaid);
+        const label = item ? `${item.customer_name} (${fmtINR(item.remaining)})` : 'this due';
+        if (!confirm(`Are you sure you want to mark ${label} as Paid?`)) return;
         try {
           const r = await apiFetch(`/api/admin/dues/${btn.dataset.duePaid}`, {
             method: 'PUT',
@@ -1593,6 +1596,9 @@
     });
     duesTableBody.querySelectorAll('[data-due-reopen]').forEach((btn) => {
       btn.addEventListener('click', async () => {
+        const item = lastDuesRows.find((x) => String(x.id) === btn.dataset.dueReopen);
+        const label = item ? item.customer_name : 'this due';
+        if (!confirm(`Reopen due for ${label} as Pending?`)) return;
         try {
           const r = await apiFetch(`/api/admin/dues/${btn.dataset.dueReopen}`, {
             method: 'PUT',
