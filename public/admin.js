@@ -1541,12 +1541,20 @@
       }
 
       const entries = data.entries || [];
-      if (entries.length === 0) {
-        finTableBody.innerHTML = '<tr><td colspan="6" class="empty-state">No EMI, expense, or earning entries for this month yet.</td></tr>';
-        return;
-      }
-      finTableBody.innerHTML = entries
-        .map((e) => {
+      const staffSalaryRow = `
+        <tr style="background:rgba(59,130,246,0.05);">
+          <td style="white-space:nowrap;">${escapeHtml(month)}</td>
+          <td><span class="pill pill-primary">Salary (Auto)</span></td>
+          <td style="font-weight:700;">Total Staff Salary</td>
+          <td style="font-weight:700;color:var(--primary);">${fmtINR(s.staff_salary)}</td>
+          <td style="color:var(--text-muted);font-size:0.84rem;">Auto-synced from Salary tab</td>
+          <td style="color:var(--text-muted);font-size:0.8rem;">Auto</td>
+        </tr>
+      `;
+      finTableBody.innerHTML =
+        staffSalaryRow +
+        entries
+          .map((e) => {
           const badge =
             e.entry_type === 'EARNING'
               ? '<span class="pill pill-success">Earning</span>'

@@ -2063,7 +2063,7 @@ app.get('/api/admin/finance', requireAdmin, async (req, res) => {
     const todayStr = getTodayDateString();
     const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? String(req.query.month) : todayStr.slice(0, 7);
     const salaryData = await computeMonthlySalaries(month);
-    const staffSalary = Math.round((salaryData.totals?.gross || 0) * 100) / 100;
+    const staffSalary = Math.round((salaryData.summary?.total_gross || 0) * 100) / 100;
 
     const entries = await queryAll(
       'SELECT id, month, entry_type, title, amount, date, note, created_at FROM business_entries WHERE month = ? ORDER BY date DESC, id DESC',
