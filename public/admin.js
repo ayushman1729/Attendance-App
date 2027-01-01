@@ -502,7 +502,7 @@
     document.querySelectorAll('.tab-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === tab);
     });
-    ['logs', 'daily', 'report', 'employees', 'advances', 'salary', 'finance', 'settings'].forEach((id) => {
+    ['logs', 'daily', 'report', 'employees', 'advances', 'salary', 'finance', 'dues', 'settings'].forEach((id) => {
       document.getElementById(`tab-${id}`).classList.toggle('hidden', id !== tab);
     });
     if (tab === 'logs') loadAttendance();
@@ -512,6 +512,7 @@
     if (tab === 'advances') loadAdvances();
     if (tab === 'salary') loadSalaries();
     if (tab === 'finance') loadFinance();
+    if (tab === 'dues') loadDues();
     if (tab === 'settings') loadSettings();
   }
 
@@ -527,7 +528,7 @@
     }
     try {
       const activeTab = document.querySelector('.tab-btn.active')?.dataset.tab;
-      const tasks = [loadStats(), loadAttendance(), loadEmployees(), loadSettings()];
+      const tasks = [loadStats(), loadAttendance(), loadEmployees(), loadSettings(), loadDues()];
       if (activeTab === 'daily') tasks.push(loadDailyReport());
       else if (activeTab === 'report' && reportEmployeeSelect && reportEmployeeSelect.value) tasks.push(loadReport());
       else if (activeTab === 'advances') tasks.push(loadAdvances());
@@ -551,8 +552,8 @@
       kpiPresent.textContent = d.present_today;
       kpiScans.textContent = `${d.today_scans} total scans today`;
       kpiAbsent.textContent = d.absent_today;
-      kpiTotalRecords.textContent = d.total_records;
-      kpiRetention.textContent = `Auto-clears after ${d.retention_days} days`;
+      if (kpiTotalRecords) kpiTotalRecords.textContent = d.total_records;
+      if (kpiRetention) kpiRetention.textContent = `Auto-clears after ${d.retention_days} days`;
       retentionInfoText.textContent = `Records & photos older than ${d.retention_days} days (before ${d.cutoff_date}) are automatically deleted.`;
     } catch (_) {}
   }
@@ -1489,6 +1490,235 @@
           window.showToast(d.error || 'Could not add paid leave.', 'error');
         }
       } catch (_) {}
+    });
+  }
+
+  // Customer Dues & Reminders
+  const kpiCustomerDuesCard = document.getElementById('kpiCustomerDuesCard');
+  const kpiDuesAmount = document.getElementById('kpiDuesAmount');
+  const kpiDuesSub = document.getElementById('kpiDuesSub');
+  const duesAlertBanner = document.getElementById('duesAlertBanner');
+  const duesAlertText = document.getElementById('duesAlertText');
+  const duesAlertViewBtn = document.getElementById('duesAlertViewBtn');
+  const duesFilterSelect = document.getElementById('duesFilterSelect');
+  const addDueBtn = document.getElementById('addDueBtn');
+  const duesTotalPending = document.getElementById('duesTotalPending');
+  const duesOverdueCount = document.getElementById('duesOverdueCount');
+  const duesPendingCount = document.getElementById('duesPendingCount');
+  const duesTableBody = document.getElementById('duesTableBody');
+  const dueModal = document.getElementById('dueModal');
+  const dueModalTitle = document.getElementById('dueModalTitle');
+  const closeDueModal = document.getElementById('closeDueModal');
+  const cancelDueModal = document.getElementById('cancelDueModal');
+  const dueForm = document.getElementById('dueForm');
+  const dueId = document.getElementById('dueId');
+  const dueCustomerName = document.getElementById('dueCustomerName');
+  const dueMobile = document.getElementById('dueMobile');
+  const dueAmount = document.getElementById('dueAmount');
+  const duePaidAmount = document.getElementById('duePaidAmount');
+  const dueDateInput = document.getElementById('dueDateInput');
+  const dueNoteInput = document.getElementById('dueNoteInput');
+
+  if (kpiCustomerDuesCard) kpiCustomerDuesCard.addEventListener('click', () => switchAdminTab('dues'));
+  if (duesAlertViewBtn) duesAlertViewBtn.addEventListener('click', () => switchAdminTab('dues'));
+
+  let lastDuesRows = [];
+
+  function renderDuesTable() {
+    if (!duesTableBody) return;
+    const filter = duesFilterSelect ? duesFilterSelect.value : 'PENDING';
+    const filtered = lastDuesRows.filter((r) => {
+      if (filter === 'PENDING') return r.status === 'PENDING';
+      if (filter === 'ALERT') return r.status === 'PENDING' && (r.is_overdue || r.is_due_today);
+      if (filter === 'PAID') return r.status === 'PAID';
+      return true;
+    });
+    if (filtered.length === 0) {
+      duesTableBody.innerHTML = '<tr><td colspan="5" class="empty-state">No matching customer dues.</td></tr>';
+      return;
+    }
+    duesTableBody.innerHTML = filtered
+      .map((r) => {
+        let dateBadge = `<span class="pill" style="background:var(--bg);color:var(--text-muted);">${escapeHtml(r.due_date)}</span>`;
+        if (r.status === 'PAID') {
+          dateBadge = `<span class="pill pill-success">Paid ✓ (${escapeHtml(r.due_date)})</span>`;
+        } else if (r.is_overdue) {
+          dateBadge = `<span class="pill pill-danger">Overdue • ${escapeHtml(r.due_date)}</span>`;
+        } else if (r.is_due_today) {
+          dateBadge = `<span class="pill pill-warning">Due Today • ${escapeHtml(r.due_date)}</span>`;
+        }
+        const paidNote = r.paid_amount > 0 && r.status === 'PENDING'
+          ? `<div style="font-size:0.74rem;color:var(--text-muted);">Paid: ${fmtINR(r.paid_amount)} of ${fmtINR(r.amount)}</div>`
+          : '';
+        return `
+          <tr>
+            <td>
+              <div style="font-weight:700;">${escapeHtml(r.customer_name)}</div>
+              <a href="tel:${escapeHtml(r.mobile)}" style="font-size:0.78rem;color:var(--primary);text-decoration:none;font-weight:600;">&#128222; ${escapeHtml(r.mobile)}</a>
+            </td>
+            <td>
+              <div style="font-weight:700;color:${r.status === 'PAID' ? 'var(--success)' : 'var(--danger)'};">${fmtINR(r.status === 'PAID' ? r.amount : r.remaining)}</div>
+              ${paidNote}
+            </td>
+            <td>${dateBadge}</td>
+            <td style="color:var(--text-muted);font-size:0.84rem;">${escapeHtml(r.note || '—')}</td>
+            <td style="white-space:nowrap;">
+              ${r.status === 'PENDING'
+                ? `<button type="button" class="btn btn-success btn-sm" data-due-paid="${r.id}" style="margin-right:4px;">Paid ✓</button>`
+                : `<button type="button" class="btn btn-outline btn-sm" data-due-reopen="${r.id}" style="margin-right:4px;">Reopen</button>`}
+              <button type="button" class="btn btn-outline btn-sm" data-due-edit="${r.id}" style="margin-right:4px;">Edit</button>
+              <button type="button" class="btn btn-danger btn-sm" data-due-del="${r.id}">Delete</button>
+            </td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    duesTableBody.querySelectorAll('[data-due-paid]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          const r = await apiFetch(`/api/admin/dues/${btn.dataset.duePaid}`, {
+            method: 'PUT',
+            body: JSON.stringify({ action: 'mark_paid' }),
+          });
+          const d = await r.json();
+          if (r.ok) {
+            window.showToast(d.message, 'success');
+            loadDues();
+          } else window.showToast(d.error || 'Failed.', 'error');
+        } catch (_) {
+          window.showToast('Network error.', 'error');
+        }
+      });
+    });
+    duesTableBody.querySelectorAll('[data-due-reopen]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          const r = await apiFetch(`/api/admin/dues/${btn.dataset.dueReopen}`, {
+            method: 'PUT',
+            body: JSON.stringify({ action: 'reopen' }),
+          });
+          const d = await r.json();
+          if (r.ok) {
+            window.showToast(d.message, 'success');
+            loadDues();
+          } else window.showToast(d.error || 'Failed.', 'error');
+        } catch (_) {
+          window.showToast('Network error.', 'error');
+        }
+      });
+    });
+    duesTableBody.querySelectorAll('[data-due-edit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const item = lastDuesRows.find((x) => String(x.id) === btn.dataset.dueEdit);
+        if (item) openDueModal(item);
+      });
+    });
+    duesTableBody.querySelectorAll('[data-due-del]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const pwd = prompt('Enter Admin Password to delete this customer due:');
+        if (!pwd) return;
+        try {
+          const r = await apiFetch(`/api/admin/dues/${btn.dataset.dueDel}`, {
+            method: 'DELETE',
+            headers: { 'x-admin-password': pwd },
+          });
+          const d = await r.json();
+          if (r.ok) {
+            window.showToast(d.message, 'success');
+            loadDues();
+          } else window.showToast(d.error || 'Could not delete.', 'error');
+        } catch (_) {
+          window.showToast('Network error.', 'error');
+        }
+      });
+    });
+  }
+
+  async function loadDues() {
+    try {
+      const res = await apiFetch('/api/admin/dues');
+      const data = await res.json();
+      if (!res.ok) return;
+      const s = data.summary || {};
+      lastDuesRows = data.rows || [];
+      if (kpiDuesAmount) kpiDuesAmount.textContent = fmtINR(s.total_pending_amount);
+      if (kpiDuesSub) {
+        kpiDuesSub.textContent = s.alert_count > 0
+          ? `${s.alert_count} overdue / due today!`
+          : `${s.pending_count || 0} pending`;
+        kpiDuesSub.style.color = s.alert_count > 0 ? 'var(--danger)' : '';
+        kpiDuesSub.style.fontWeight = s.alert_count > 0 ? '700' : '';
+      }
+      if (duesTotalPending) duesTotalPending.textContent = fmtINR(s.total_pending_amount);
+      if (duesOverdueCount) duesOverdueCount.textContent = s.alert_count || 0;
+      if (duesPendingCount) duesPendingCount.textContent = s.pending_count || 0;
+
+      const alerts = data.alerts || [];
+      if (duesAlertBanner && duesAlertText) {
+        if (alerts.length > 0) {
+          const preview = alerts
+            .slice(0, 3)
+            .map((a) => `${escapeHtml(a.customer_name)} (${fmtINR(a.remaining)} • <a href="tel:${escapeHtml(a.mobile)}" style="color:#991b1b;text-decoration:underline;">${escapeHtml(a.mobile)}</a>)`)
+            .join(', ');
+          const extra = alerts.length > 3 ? ` +${alerts.length - 3} more` : '';
+          duesAlertText.innerHTML = `<strong>&#9888; Payment Reminder (${alerts.length}):</strong> ${preview}${extra}`;
+          duesAlertBanner.classList.remove('hidden');
+        } else {
+          duesAlertBanner.classList.add('hidden');
+        }
+      }
+      renderDuesTable();
+    } catch (_) {}
+  }
+
+  function openDueModal(item = null) {
+    if (!dueModal) return;
+    if (dueId) dueId.value = item ? String(item.id) : '';
+    if (dueModalTitle) dueModalTitle.textContent = item ? 'Edit Customer Due' : 'Add Customer Due';
+    if (dueCustomerName) dueCustomerName.value = item ? item.customer_name : '';
+    if (dueMobile) dueMobile.value = item ? item.mobile : '';
+    if (dueAmount) dueAmount.value = item ? item.amount : '';
+    if (duePaidAmount) duePaidAmount.value = item ? item.paid_amount : '0';
+    if (dueDateInput) dueDateInput.value = item ? item.due_date : getTodayIST();
+    if (dueNoteInput) dueNoteInput.value = item ? item.note || '' : '';
+    dueModal.classList.remove('hidden');
+    if (dueCustomerName) setTimeout(() => dueCustomerName.focus(), 50);
+  }
+  function hideDueModal() {
+    if (dueModal) dueModal.classList.add('hidden');
+  }
+  if (duesFilterSelect) duesFilterSelect.addEventListener('change', renderDuesTable);
+  if (addDueBtn) addDueBtn.addEventListener('click', () => openDueModal(null));
+  if (closeDueModal) closeDueModal.addEventListener('click', hideDueModal);
+  if (cancelDueModal) cancelDueModal.addEventListener('click', hideDueModal);
+  if (dueForm) {
+    dueForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = dueId ? dueId.value : '';
+      try {
+        const res = await apiFetch(id ? `/api/admin/dues/${id}` : '/api/admin/dues', {
+          method: id ? 'PUT' : 'POST',
+          body: JSON.stringify({
+            customer_name: dueCustomerName.value.trim(),
+            mobile: dueMobile.value.trim(),
+            amount: Number(dueAmount.value),
+            paid_amount: Number(duePaidAmount.value) || 0,
+            due_date: dueDateInput.value,
+            note: dueNoteInput.value.trim(),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          window.showToast(data.error || 'Failed to save customer due.', 'error');
+          return;
+        }
+        window.showToast(data.message, 'success');
+        hideDueModal();
+        loadDues();
+      } catch (_) {
+        window.showToast('Network error saving customer due.', 'error');
+      }
     });
   }
 

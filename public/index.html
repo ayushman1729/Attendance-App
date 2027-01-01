@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="AttendFlow" />
-  <link rel="stylesheet" href="styles.css?v=20270102b" />
+  <link rel="stylesheet" href="styles.css?v=20270102c" />
 </head>
 <body>
   <!-- Header -->
@@ -440,11 +440,17 @@
             <div id="kpiAbsent" class="kpi-value" style="color:var(--danger);">0</div>
             <div class="kpi-sub">No Check-In today</div>
           </div>
-          <div class="kpi-card">
-            <div class="kpi-label">Saved Records</div>
-            <div id="kpiTotalRecords" class="kpi-value" style="color:var(--primary);">0</div>
-            <div id="kpiRetention" class="kpi-sub">Auto-clears after 60 days</div>
+          <div id="kpiCustomerDuesCard" class="kpi-card" style="cursor:pointer;" title="Click to open Customer Dues">
+            <div class="kpi-label">Customer Dues</div>
+            <div id="kpiDuesAmount" class="kpi-value" style="color:var(--danger);">₹0</div>
+            <div id="kpiDuesSub" class="kpi-sub">0 reminders due</div>
           </div>
+        </div>
+
+        <!-- Customer Dues Red Alert Banner -->
+        <div id="duesAlertBanner" class="hidden" style="margin-bottom:16px;padding:12px 16px;border-radius:12px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div id="duesAlertText" style="font-size:0.86rem;font-weight:600;line-height:1.45;"></div>
+          <button id="duesAlertViewBtn" type="button" class="btn btn-danger btn-sm" style="white-space:nowrap;">View Customer Dues</button>
         </div>
 
         <!-- Tabs -->
@@ -456,6 +462,7 @@
           <button type="button" class="tab-btn" data-tab="advances">Advance</button>
           <button type="button" class="tab-btn" data-tab="salary">Salary</button>
           <button type="button" class="tab-btn" data-tab="finance">Expenses &amp; Profit</button>
+          <button type="button" class="tab-btn" data-tab="dues">Customer Dues</button>
           <button type="button" class="tab-btn" data-tab="settings">Settings</button>
         </div>
 
@@ -802,6 +809,62 @@
           </div>
         </div>
 
+        <!-- Tab: Customer Dues & Reminders -->
+        <div id="tab-dues" class="hidden">
+          <div class="card">
+            <div class="toolbar" style="margin-bottom:14px;">
+              <div style="flex:1;min-width:180px;">
+                <h2 style="font-size:1.05rem;font-weight:700;">Customer Dues &amp; Payment Reminders</h2>
+                <div style="font-size:0.78rem;color:var(--text-muted);">
+                  Track customer credit / udhaar • Red alert appears automatically on or after Due Date
+                </div>
+              </div>
+              <div class="toolbar-field" style="max-width:165px;">
+                <label class="field-label" for="duesFilterSelect">Show</label>
+                <select id="duesFilterSelect">
+                  <option value="PENDING" selected>Pending Only</option>
+                  <option value="ALERT">Overdue / Due Today</option>
+                  <option value="PAID">Paid</option>
+                  <option value="ALL">All</option>
+                </select>
+              </div>
+              <button id="addDueBtn" class="btn btn-primary" type="button">+ Add Customer Due</button>
+            </div>
+
+            <div class="kpi-grid kpi-grid-3" style="margin-bottom:16px;">
+              <div class="kpi-card" style="padding:14px;">
+                <div class="kpi-label">Total Pending Udhaar</div>
+                <div id="duesTotalPending" class="kpi-value" style="color:var(--danger);font-size:1.35rem;">₹0</div>
+              </div>
+              <div class="kpi-card" style="padding:14px;">
+                <div class="kpi-label">Overdue / Due Today</div>
+                <div id="duesOverdueCount" class="kpi-value" style="color:var(--danger);font-size:1.35rem;">0</div>
+              </div>
+              <div class="kpi-card" style="padding:14px;">
+                <div class="kpi-label">Pending Customers</div>
+                <div id="duesPendingCount" class="kpi-value" style="color:var(--primary);font-size:1.35rem;">0</div>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Due Amount</th>
+                    <th>Reminder Date</th>
+                    <th>Note</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="duesTableBody">
+                  <tr><td colspan="5" class="empty-state">No customer dues yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
         <!-- Tab: Settings & Retention -->
         <div id="tab-settings" class="hidden">
           <div class="retention-banner">
@@ -1039,6 +1102,53 @@
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
           <button id="cancelAdvanceModal" class="btn btn-outline" type="button">Cancel</button>
           <button type="submit" class="btn btn-primary">Save Entry</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add / Edit Customer Due Modal -->
+  <div id="dueModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <div id="dueModalTitle" class="modal-title">Add Customer Due</div>
+        <button id="closeDueModal" class="modal-close" type="button">&times;</button>
+      </div>
+      <form id="dueForm">
+        <input id="dueId" type="hidden" />
+        <div class="form-grid" style="margin-bottom:10px;">
+          <div class="field" style="margin-bottom:0;">
+            <label class="field-label" for="dueCustomerName">Customer Name</label>
+            <input id="dueCustomerName" type="text" maxlength="100" required placeholder="e.g., Ramesh Kumar" />
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label class="field-label" for="dueMobile">Mobile Number</label>
+            <input id="dueMobile" type="tel" maxlength="10" inputmode="numeric" required placeholder="10-digit mobile" />
+          </div>
+        </div>
+        <div class="form-grid" style="margin-bottom:10px;">
+          <div class="field" style="margin-bottom:0;">
+            <label class="field-label" for="dueAmount">Total Due Amount (₹)</label>
+            <input id="dueAmount" type="number" min="1" step="0.01" required placeholder="e.g., 3500" />
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label class="field-label" for="duePaidAmount">Paid So Far (₹)</label>
+            <input id="duePaidAmount" type="number" min="0" step="0.01" value="0" placeholder="0" />
+          </div>
+        </div>
+        <div class="form-grid" style="margin-bottom:12px;">
+          <div class="field" style="margin-bottom:0;">
+            <label class="field-label" for="dueDateInput">Reminder / Payment Date</label>
+            <input id="dueDateInput" type="date" required />
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label class="field-label" for="dueNoteInput">Note (Item / Vehicle / Details)</label>
+            <input id="dueNoteInput" type="text" maxlength="220" placeholder="e.g., Tyre & service balance" />
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button id="cancelDueModal" class="btn btn-outline" type="button">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Due</button>
         </div>
       </form>
     </div>
@@ -1282,7 +1392,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="app.js?v=20270101b"></script>
-  <script src="admin.js?v=20270102b"></script>
+  <script src="admin.js?v=20270102c"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

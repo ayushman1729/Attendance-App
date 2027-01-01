@@ -2237,6 +2237,173 @@ app.delete('/api/admin/finance/:id', requireAdmin, async (req, res) => {
   }
 });
 
+// ================= ADMIN CUSTOMER DUES & REMINDERS =================
+
+app.get('/api/admin/dues', requireAdmin, async (req, res) => {
+  try {
+    const todayStr = getTodayDateString();
+    const rows = await queryAll(
+      'SELECT id, customer_name, mobile, amount, paid_amount, due_date, note, status, paid_at, created_at FROM customer_dues ORDER BY status ASC, due_date ASC, id DESC'
+    );
+
+    let totalPendingAmount = 0;
+    let pendingCount = 0;
+    let overdueCount = 0;
+    let dueTodayCount = 0;
+    const alerts = [];
+
+    const enriched = rows.map((r) => {
+      const amt = Number(r.amount) || 0;
+      const paid = Number(r.paid_amount) || 0;
+      const remaining = Math.max(0, Math.round((amt - paid) * 100) / 100);
+      const isOverdue = r.status === 'PENDING' && r.due_date < todayStr;
+      const isDueToday = r.status === 'PENDING' && r.due_date === todayStr;
+
+      if (r.status === 'PENDING') {
+        pendingCount++;
+        totalPendingAmount += remaining;
+        if (isOverdue) overdueCount++;
+        if (isDueToday) dueTodayCount++;
+        if (isOverdue || isDueToday) {
+          alerts.push({
+            id: r.id,
+            customer_name: r.customer_name,
+            mobile: r.mobile,
+            remaining,
+            due_date: r.due_date,
+            is_overdue: isOverdue,
+            note: r.note,
+          });
+        }
+      }
+      return {
+        ...r,
+        amount: amt,
+        paid_amount: paid,
+        remaining,
+        is_overdue: isOverdue,
+        is_due_today: isDueToday,
+      };
+    });
+
+    res.json({
+      today: todayStr,
+      summary: {
+        total_pending_amount: Math.round(totalPendingAmount * 100) / 100,
+        pending_count: pendingCount,
+        overdue_count: overdueCount,
+        due_today_count: dueTodayCount,
+        alert_count: alerts.length,
+      },
+      alerts,
+      rows: enriched,
+    });
+  } catch (err) {
+    console.error('Admin dues get error:', err);
+    res.status(500).json({ error: 'Failed to load customer dues.' });
+  }
+});
+
+app.post('/api/admin/dues', requireAdmin, async (req, res) => {
+  try {
+    const customerName = String(req.body.customer_name || '').trim().slice(0, 100);
+    const mobile = normalizeMobile(req.body.mobile);
+    const amount = Number(req.body.amount);
+    const paidAmount = Math.max(0, Number(req.body.paid_amount) || 0);
+    const dueDate = String(req.body.due_date || '').trim();
+    const note = String(req.body.note || '').trim().slice(0, 220);
+
+    if (!customerName) {
+      return res.status(400).json({ error: 'Customer name is required.' });
+    }
+    if (mobile.length < 10) {
+      return res.status(400).json({ error: 'Valid 10-digit mobile number is required.' });
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ error: 'Due amount must be greater than 0.' });
+    }
+    if (!isValidIsoDate(dueDate)) {
+      return res.status(400).json({ error: 'Valid reminder / due date is required.' });
+    }
+
+    const roundedAmt = Math.round(amount * 100) / 100;
+    const roundedPaid = Math.min(roundedAmt, Math.round(paidAmount * 100) / 100);
+    const status = roundedPaid >= roundedAmt ? 'PAID' : 'PENDING';
+    const now = new Date().toISOString();
+
+    const newId = await insertAndGetId(
+      'INSERT INTO customer_dues (customer_name, mobile, amount, paid_amount, due_date, note, status, paid_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [customerName, mobile, roundedAmt, roundedPaid, dueDate, note, status, status === 'PAID' ? now : '', now]
+    );
+    res.status(201).json({ message: `Due saved for ${customerName}.`, id: newId });
+  } catch (err) {
+    console.error('Add customer due error:', err);
+    res.status(500).json({ error: 'Failed to save customer due.' });
+  }
+});
+
+app.put('/api/admin/dues/:id', requireAdmin, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const existing = await queryOne('SELECT * FROM customer_dues WHERE id = ?', [id]);
+    if (!existing) return res.status(404).json({ error: 'Customer due not found.' });
+
+    const now = new Date().toISOString();
+    if (req.body.action === 'mark_paid') {
+      await execute("UPDATE customer_dues SET status = 'PAID', paid_amount = amount, paid_at = ? WHERE id = ?", [now, id]);
+      return res.json({ message: `Marked as Paid for ${existing.customer_name}.` });
+    }
+    if (req.body.action === 'reopen') {
+      await execute("UPDATE customer_dues SET status = 'PENDING', paid_at = '' WHERE id = ?", [id]);
+      return res.json({ message: `Reopened due for ${existing.customer_name}.` });
+    }
+
+    const customerName = String(req.body.customer_name || existing.customer_name).trim().slice(0, 100);
+    const mobile = req.body.mobile !== undefined ? normalizeMobile(req.body.mobile) : existing.mobile;
+    const amount = req.body.amount !== undefined ? Number(req.body.amount) : Number(existing.amount);
+    const paidAmount = req.body.paid_amount !== undefined ? Math.max(0, Number(req.body.paid_amount) || 0) : Number(existing.paid_amount) || 0;
+    const dueDate = req.body.due_date !== undefined ? String(req.body.due_date).trim() : existing.due_date;
+    const note = req.body.note !== undefined ? String(req.body.note).trim().slice(0, 220) : existing.note;
+
+    if (!customerName || mobile.length < 10 || !Number.isFinite(amount) || amount <= 0 || !isValidIsoDate(dueDate)) {
+      return res.status(400).json({ error: 'Valid name, 10-digit mobile, amount, and due date are required.' });
+    }
+
+    const roundedAmt = Math.round(amount * 100) / 100;
+    const roundedPaid = Math.min(roundedAmt, Math.round(paidAmount * 100) / 100);
+    const status = roundedPaid >= roundedAmt ? 'PAID' : 'PENDING';
+
+    await execute(
+      'UPDATE customer_dues SET customer_name = ?, mobile = ?, amount = ?, paid_amount = ?, due_date = ?, note = ?, status = ?, paid_at = ? WHERE id = ?',
+      [customerName, mobile, roundedAmt, roundedPaid, dueDate, note, status, status === 'PAID' ? (existing.paid_at || now) : '', id]
+    );
+    res.json({ message: `Updated due for ${customerName}.` });
+  } catch (err) {
+    console.error('Update customer due error:', err);
+    res.status(500).json({ error: 'Failed to update customer due.' });
+  }
+});
+
+app.delete('/api/admin/dues/:id', requireAdmin, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const adminPassword = String(req.headers['x-admin-password'] || (req.body && req.body.admin_password) || '');
+    if (!adminPassword) {
+      return res.status(401).json({ error: 'Admin password is required to delete a customer due.' });
+    }
+    const admin = await queryOne('SELECT password_hash FROM admins WHERE id = ?', [req.admin.id]);
+    if (!admin || !verifyPassword(adminPassword, admin.password_hash)) {
+      return res.status(401).json({ error: 'Wrong admin password.' });
+    }
+    const info = await execute('DELETE FROM customer_dues WHERE id = ?', [id]);
+    if (!info.changes) return res.status(404).json({ error: 'Customer due not found.' });
+    res.json({ message: 'Customer due deleted.' });
+  } catch (err) {
+    console.error('Delete customer due error:', err);
+    res.status(500).json({ error: 'Failed to delete customer due.' });
+  }
+});
+
 // ================= ADMIN SETTINGS & CLEANUP =================
 
 app.get('/api/admin/settings', requireAdmin, async (req, res) => {

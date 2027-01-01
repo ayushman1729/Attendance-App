@@ -170,11 +170,25 @@ async function initDb() {
         created_at TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS customer_dues (
+        id SERIAL PRIMARY KEY,
+        customer_name TEXT NOT NULL,
+        mobile TEXT NOT NULL,
+        amount DOUBLE PRECISION NOT NULL,
+        paid_amount DOUBLE PRECISION DEFAULT 0,
+        due_date TEXT NOT NULL,
+        note TEXT DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING', 'PAID')),
+        paid_at TEXT DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+
       CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance(date);
       CREATE INDEX IF NOT EXISTS idx_attendance_created ON attendance(created_at);
       CREATE INDEX IF NOT EXISTS idx_attendance_employee ON attendance(employee_id);
       CREATE INDEX IF NOT EXISTS idx_advances_employee ON advances(employee_id);
       CREATE INDEX IF NOT EXISTS idx_business_entries_month ON business_entries(month);
+      CREATE INDEX IF NOT EXISTS idx_customer_dues_status_date ON customer_dues(status, due_date);
     `);
 
     // Safe column migrations for existing PostgreSQL (Supabase) databases
@@ -277,11 +291,25 @@ async function initDb() {
         created_at TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS customer_dues (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        customer_name TEXT NOT NULL,
+        mobile TEXT NOT NULL,
+        amount REAL NOT NULL,
+        paid_amount REAL DEFAULT 0,
+        due_date TEXT NOT NULL,
+        note TEXT DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING', 'PAID')),
+        paid_at TEXT DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+
       CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance(date);
       CREATE INDEX IF NOT EXISTS idx_attendance_created ON attendance(created_at);
       CREATE INDEX IF NOT EXISTS idx_attendance_employee ON attendance(employee_id);
       CREATE INDEX IF NOT EXISTS idx_advances_employee ON advances(employee_id);
       CREATE INDEX IF NOT EXISTS idx_business_entries_month ON business_entries(month);
+      CREATE INDEX IF NOT EXISTS idx_customer_dues_status_date ON customer_dues(status, due_date);
     `);
 
     // Add photo_data and salary columns to existing local SQLite DB if missing
