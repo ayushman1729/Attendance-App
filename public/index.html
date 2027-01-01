@@ -455,6 +455,7 @@
           <button type="button" class="tab-btn" data-tab="employees">Employees</button>
           <button type="button" class="tab-btn" data-tab="advances">Advances / Dues</button>
           <button type="button" class="tab-btn" data-tab="salary">Salary</button>
+          <button type="button" class="tab-btn" data-tab="finance">Expenses &amp; Profit</button>
           <button type="button" class="tab-btn" data-tab="settings">Settings &amp; Retention</button>
         </div>
 
@@ -742,6 +743,65 @@
           </div>
         </div>
 
+        <!-- Tab: Expenses, EMI & Profit -->
+        <div id="tab-finance" class="hidden">
+          <div class="card">
+            <div class="toolbar" style="margin-bottom:14px;">
+              <div style="flex:1;min-width:180px;">
+                <h2 style="font-size:1.05rem;font-weight:700;">Monthly Expenses, EMI &amp; Profit</h2>
+                <div style="font-size:0.78rem;color:var(--text-muted);">
+                  Staff Salary auto-syncs from the Salary tab • Add your EMIs, bills &amp; earnings
+                </div>
+              </div>
+              <div class="toolbar-field" style="max-width:165px;">
+                <label class="field-label" for="finMonthInput">Month</label>
+                <input id="finMonthInput" type="month" />
+              </div>
+              <button id="finLoadBtn" class="btn btn-primary" type="button">Load</button>
+              <button id="finCopyEmiBtn" class="btn btn-outline" type="button">Copy Last Month EMI</button>
+              <button id="finAddBtn" class="btn btn-success" type="button">+ Add Entry</button>
+            </div>
+
+            <div class="kpi-grid" style="margin-bottom:16px;">
+              <div class="kpi-card" style="padding:14px;">
+                <div class="kpi-label">Total Earnings</div>
+                <div id="finTotalEarn" class="kpi-value" style="color:var(--success);font-size:1.35rem;">₹0</div>
+              </div>
+              <div class="kpi-card" style="padding:14px;">
+                <div class="kpi-label">Staff Salary (Auto)</div>
+                <div id="finStaffSalary" class="kpi-value" style="color:var(--primary);font-size:1.35rem;">₹0</div>
+              </div>
+              <div class="kpi-card" style="padding:14px;">
+                <div class="kpi-label">EMI &amp; Other Expenses</div>
+                <div id="finTotalExp" class="kpi-value" style="color:var(--danger);font-size:1.35rem;">₹0</div>
+                <div id="finExpBreakdown" class="kpi-sub">EMI: ₹0 • Other: ₹0</div>
+              </div>
+              <div class="kpi-card" style="padding:14px;">
+                <div class="kpi-label">Net Profit / Savings</div>
+                <div id="finNetProfit" class="kpi-value" style="color:var(--success);font-size:1.35rem;">₹0</div>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Type</th>
+                    <th>Title</th>
+                    <th>Amount</th>
+                    <th>Note</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="finTableBody">
+                  <tr><td colspan="6" class="empty-state">No entries for this month yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
         <!-- Tab: Settings & Retention -->
         <div id="tab-settings" class="hidden">
           <div class="retention-banner">
@@ -984,6 +1044,51 @@
     </div>
   </div>
 
+  <!-- Add / Edit Expense, EMI or Earning Modal -->
+  <div id="financeModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <div id="finModalTitle" class="modal-title">Add Expense / EMI / Earning</div>
+        <button id="closeFinanceModal" class="modal-close" type="button">&times;</button>
+      </div>
+      <form id="financeForm">
+        <input id="finEntryId" type="hidden" />
+        <div class="form-grid" style="margin-bottom:10px;">
+          <div class="field" style="margin-bottom:0;">
+            <label class="field-label" for="finEntryType">Type</label>
+            <select id="finEntryType" required>
+              <option value="EMI">EMI</option>
+              <option value="EXPENSE">Other Expense (Rent / Bill)</option>
+              <option value="EARNING">Earning / Income</option>
+            </select>
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label class="field-label" for="finEntryAmount">Amount (₹)</label>
+            <input id="finEntryAmount" type="number" min="1" step="0.01" required placeholder="e.g., 15000" />
+          </div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="finEntryTitle">Title / Description</label>
+          <input id="finEntryTitle" type="text" maxlength="120" required placeholder="e.g., Shop Loan EMI, Rent, Monthly Sales" />
+        </div>
+        <div class="form-grid" style="margin-bottom:12px;">
+          <div class="field" style="margin-bottom:0;">
+            <label class="field-label" for="finEntryDate">Date</label>
+            <input id="finEntryDate" type="date" required />
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label class="field-label" for="finEntryNote">Note (Optional)</label>
+            <input id="finEntryNote" type="text" maxlength="200" placeholder="e.g., Paid via UPI" />
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button id="cancelFinanceModal" class="btn btn-outline" type="button">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Entry</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Admin Manual Check-Out Modal -->
   <div id="manualOutModal" class="modal-backdrop hidden">
     <div class="modal">
@@ -1177,7 +1282,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="app.js?v=20270101b"></script>
-  <script src="admin.js?v=20270101h"></script>
+  <script src="admin.js?v=20270102a"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

@@ -159,10 +159,22 @@ async function initDb() {
         UNIQUE(employee_id, date)
       );
 
+      CREATE TABLE IF NOT EXISTS business_entries (
+        id SERIAL PRIMARY KEY,
+        month TEXT NOT NULL,
+        entry_type TEXT NOT NULL CHECK(entry_type IN ('EMI', 'EXPENSE', 'EARNING')),
+        title TEXT NOT NULL,
+        amount DOUBLE PRECISION NOT NULL,
+        date TEXT NOT NULL,
+        note TEXT DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+
       CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance(date);
       CREATE INDEX IF NOT EXISTS idx_attendance_created ON attendance(created_at);
       CREATE INDEX IF NOT EXISTS idx_attendance_employee ON attendance(employee_id);
       CREATE INDEX IF NOT EXISTS idx_advances_employee ON advances(employee_id);
+      CREATE INDEX IF NOT EXISTS idx_business_entries_month ON business_entries(month);
     `);
 
     // Safe column migrations for existing PostgreSQL (Supabase) databases
@@ -254,10 +266,22 @@ async function initDb() {
         FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
       );
 
+      CREATE TABLE IF NOT EXISTS business_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        month TEXT NOT NULL,
+        entry_type TEXT NOT NULL CHECK(entry_type IN ('EMI', 'EXPENSE', 'EARNING')),
+        title TEXT NOT NULL,
+        amount REAL NOT NULL,
+        date TEXT NOT NULL,
+        note TEXT DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+
       CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance(date);
       CREATE INDEX IF NOT EXISTS idx_attendance_created ON attendance(created_at);
       CREATE INDEX IF NOT EXISTS idx_attendance_employee ON attendance(employee_id);
       CREATE INDEX IF NOT EXISTS idx_advances_employee ON advances(employee_id);
+      CREATE INDEX IF NOT EXISTS idx_business_entries_month ON business_entries(month);
     `);
 
     // Add photo_data and salary columns to existing local SQLite DB if missing

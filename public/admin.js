@@ -502,7 +502,7 @@
     document.querySelectorAll('.tab-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === tab);
     });
-    ['logs', 'daily', 'report', 'employees', 'advances', 'salary', 'settings'].forEach((id) => {
+    ['logs', 'daily', 'report', 'employees', 'advances', 'salary', 'finance', 'settings'].forEach((id) => {
       document.getElementById(`tab-${id}`).classList.toggle('hidden', id !== tab);
     });
     if (tab === 'logs') loadAttendance();
@@ -511,6 +511,7 @@
     if (tab === 'employees') loadEmployees();
     if (tab === 'advances') loadAdvances();
     if (tab === 'salary') loadSalaries();
+    if (tab === 'finance') loadFinance();
     if (tab === 'settings') loadSettings();
   }
 
@@ -531,6 +532,7 @@
       else if (activeTab === 'report' && reportEmployeeSelect && reportEmployeeSelect.value) tasks.push(loadReport());
       else if (activeTab === 'advances') tasks.push(loadAdvances());
       else if (activeTab === 'salary') tasks.push(loadSalaries());
+      else if (activeTab === 'finance') tasks.push(loadFinance());
       await Promise.all(tasks);
       window.showToast('Dashboard refreshed.', 'success');
     } finally {
@@ -1487,6 +1489,189 @@
           window.showToast(d.error || 'Could not add paid leave.', 'error');
         }
       } catch (_) {}
+    });
+  }
+
+  // Expenses, EMI & Profit Management
+  const finMonthInput = document.getElementById('finMonthInput');
+  const finLoadBtn = document.getElementById('finLoadBtn');
+  const finCopyEmiBtn = document.getElementById('finCopyEmiBtn');
+  const finAddBtn = document.getElementById('finAddBtn');
+  const finTotalEarn = document.getElementById('finTotalEarn');
+  const finStaffSalary = document.getElementById('finStaffSalary');
+  const finTotalExp = document.getElementById('finTotalExp');
+  const finExpBreakdown = document.getElementById('finExpBreakdown');
+  const finNetProfit = document.getElementById('finNetProfit');
+  const finTableBody = document.getElementById('finTableBody');
+  const financeModal = document.getElementById('financeModal');
+  const finModalTitle = document.getElementById('finModalTitle');
+  const closeFinanceModal = document.getElementById('closeFinanceModal');
+  const cancelFinanceModal = document.getElementById('cancelFinanceModal');
+  const financeForm = document.getElementById('financeForm');
+  const finEntryId = document.getElementById('finEntryId');
+  const finEntryType = document.getElementById('finEntryType');
+  const finEntryAmount = document.getElementById('finEntryAmount');
+  const finEntryTitle = document.getElementById('finEntryTitle');
+  const finEntryDate = document.getElementById('finEntryDate');
+  const finEntryNote = document.getElementById('finEntryNote');
+
+  if (finMonthInput && !finMonthInput.value) {
+    finMonthInput.value = getTodayIST().slice(0, 7);
+  }
+
+  async function loadFinance() {
+    if (!finTableBody) return;
+    const month = finMonthInput ? finMonthInput.value : getTodayIST().slice(0, 7);
+    try {
+      const res = await apiFetch(`/api/admin/finance?month=${encodeURIComponent(month)}`);
+      const data = await res.json();
+      if (!res.ok) {
+        window.showToast(data.error || 'Could not load expenses.', 'error');
+        return;
+      }
+      const s = data.summary || {};
+      if (finTotalEarn) finTotalEarn.textContent = fmtINR(s.total_earnings);
+      if (finStaffSalary) finStaffSalary.textContent = fmtINR(s.staff_salary);
+      const emiPlusOther = (Number(s.total_emi) || 0) + (Number(s.total_other_expenses) || 0);
+      if (finTotalExp) finTotalExp.textContent = fmtINR(emiPlusOther);
+      if (finExpBreakdown) finExpBreakdown.textContent = `EMI: ${fmtINR(s.total_emi)} • Other: ${fmtINR(s.total_other_expenses)}`;
+      if (finNetProfit) {
+        finNetProfit.textContent = fmtINR(s.net_profit);
+        finNetProfit.style.color = (s.net_profit || 0) >= 0 ? 'var(--success)' : 'var(--danger)';
+      }
+
+      const entries = data.entries || [];
+      if (entries.length === 0) {
+        finTableBody.innerHTML = '<tr><td colspan="6" class="empty-state">No EMI, expense, or earning entries for this month yet.</td></tr>';
+        return;
+      }
+      finTableBody.innerHTML = entries
+        .map((e) => {
+          const badge =
+            e.entry_type === 'EARNING'
+              ? '<span class="pill pill-success">Earning</span>'
+              : e.entry_type === 'EMI'
+                ? '<span class="pill pill-warning">EMI</span>'
+                : '<span class="pill pill-danger">Expense</span>';
+          return `
+            <tr>
+              <td style="white-space:nowrap;">${escapeHtml(e.date)}</td>
+              <td>${badge}</td>
+              <td style="font-weight:600;">${escapeHtml(e.title)}</td>
+              <td style="font-weight:700;">${fmtINR(e.amount)}</td>
+              <td style="color:var(--text-muted);font-size:0.84rem;">${escapeHtml(e.note || '—')}</td>
+              <td style="white-space:nowrap;">
+                <button type="button" class="btn btn-outline btn-sm" data-edit-fin="${e.id}" style="margin-right:4px;">Edit</button>
+                <button type="button" class="btn btn-danger btn-sm" data-del-fin="${e.id}">Delete</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      finTableBody.querySelectorAll('[data-edit-fin]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const entry = entries.find((x) => String(x.id) === btn.dataset.editFin);
+          if (entry) openFinanceModal(entry);
+        });
+      });
+      finTableBody.querySelectorAll('[data-del-fin]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const pwd = prompt('Enter Admin Password to delete this entry:');
+          if (!pwd) return;
+          try {
+            const r = await apiFetch(`/api/admin/finance/${btn.dataset.delFin}`, {
+              method: 'DELETE',
+              headers: { 'x-admin-password': pwd },
+            });
+            const d = await r.json();
+            if (r.ok) {
+              window.showToast(d.message, 'success');
+              loadFinance();
+            } else {
+              window.showToast(d.error || 'Could not delete entry.', 'error');
+            }
+          } catch (_) {
+            window.showToast('Network error.', 'error');
+          }
+        });
+      });
+    } catch (_) {
+      window.showToast('Network error loading expenses.', 'error');
+    }
+  }
+
+  function openFinanceModal(entry = null) {
+    if (!financeModal) return;
+    if (finEntryId) finEntryId.value = entry ? String(entry.id) : '';
+    if (finModalTitle) finModalTitle.textContent = entry ? 'Edit Entry' : 'Add Expense / EMI / Earning';
+    if (finEntryType) finEntryType.value = entry ? entry.entry_type : 'EMI';
+    if (finEntryTitle) finEntryTitle.value = entry ? entry.title : '';
+    if (finEntryAmount) finEntryAmount.value = entry ? entry.amount : '';
+    if (finEntryDate) finEntryDate.value = entry ? entry.date : getTodayIST();
+    if (finEntryNote) finEntryNote.value = entry ? entry.note || '' : '';
+    financeModal.classList.remove('hidden');
+    if (finEntryTitle) setTimeout(() => finEntryTitle.focus(), 50);
+  }
+  function hideFinanceModal() {
+    if (financeModal) financeModal.classList.add('hidden');
+  }
+
+  if (finLoadBtn) finLoadBtn.addEventListener('click', loadFinance);
+  if (finMonthInput) finMonthInput.addEventListener('change', loadFinance);
+  if (finAddBtn) finAddBtn.addEventListener('click', () => openFinanceModal(null));
+  if (closeFinanceModal) closeFinanceModal.addEventListener('click', hideFinanceModal);
+  if (cancelFinanceModal) cancelFinanceModal.addEventListener('click', hideFinanceModal);
+
+  if (finCopyEmiBtn) {
+    finCopyEmiBtn.addEventListener('click', async () => {
+      const month = finMonthInput ? finMonthInput.value : getTodayIST().slice(0, 7);
+      try {
+        const res = await apiFetch('/api/admin/finance/copy-emi', {
+          method: 'POST',
+          body: JSON.stringify({ month }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          window.showToast(data.message, 'success');
+          loadFinance();
+        } else {
+          window.showToast(data.error || 'Could not copy EMIs.', 'error');
+        }
+      } catch (_) {
+        window.showToast('Network error.', 'error');
+      }
+    });
+  }
+
+  if (financeForm) {
+    financeForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = finEntryId ? finEntryId.value : '';
+      const month = finMonthInput ? finMonthInput.value : (finEntryDate.value || getTodayIST()).slice(0, 7);
+      try {
+        const res = await apiFetch(id ? `/api/admin/finance/${id}` : '/api/admin/finance', {
+          method: id ? 'PUT' : 'POST',
+          body: JSON.stringify({
+            month,
+            entry_type: finEntryType.value,
+            title: finEntryTitle.value.trim(),
+            amount: Number(finEntryAmount.value),
+            date: finEntryDate.value,
+            note: finEntryNote.value.trim(),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          window.showToast(data.error || 'Failed to save entry.', 'error');
+          return;
+        }
+        window.showToast(data.message, 'success');
+        hideFinanceModal();
+        loadFinance();
+      } catch (_) {
+        window.showToast('Network error saving entry.', 'error');
+      }
     });
   }
 

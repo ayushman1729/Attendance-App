@@ -2056,6 +2056,187 @@ app.delete('/api/admin/employees/:id', requireAdmin, async (req, res) => {
   }
 });
 
+// ================= ADMIN EXPENSES, EMI & PROFIT =================
+
+app.get('/api/admin/finance', requireAdmin, async (req, res) => {
+  try {
+    const todayStr = getTodayDateString();
+    const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? String(req.query.month) : todayStr.slice(0, 7);
+    const salaryData = await computeMonthlySalaries(month);
+    const staffSalary = Math.round((salaryData.totals?.gross || 0) * 100) / 100;
+
+    const entries = await queryAll(
+      'SELECT id, month, entry_type, title, amount, date, note, created_at FROM business_entries WHERE month = ? ORDER BY date DESC, id DESC',
+      [month]
+    );
+
+    let totalEarnings = 0;
+    let totalEmi = 0;
+    let totalOtherExpenses = 0;
+    for (const e of entries) {
+      const amt = Number(e.amount) || 0;
+      if (e.entry_type === 'EARNING') totalEarnings += amt;
+      else if (e.entry_type === 'EMI') totalEmi += amt;
+      else totalOtherExpenses += amt;
+    }
+
+    totalEarnings = Math.round(totalEarnings * 100) / 100;
+    totalEmi = Math.round(totalEmi * 100) / 100;
+    totalOtherExpenses = Math.round(totalOtherExpenses * 100) / 100;
+    const totalExpenses = Math.round((staffSalary + totalEmi + totalOtherExpenses) * 100) / 100;
+    const netProfit = Math.round((totalEarnings - totalExpenses) * 100) / 100;
+
+    res.json({
+      month,
+      summary: {
+        total_earnings: totalEarnings,
+        staff_salary: staffSalary,
+        total_emi: totalEmi,
+        total_other_expenses: totalOtherExpenses,
+        total_expenses: totalExpenses,
+        net_profit: netProfit,
+      },
+      entries,
+    });
+  } catch (err) {
+    console.error('Admin finance get error:', err);
+    res.status(500).json({ error: 'Failed to load expenses & profit.' });
+  }
+});
+
+app.post('/api/admin/finance', requireAdmin, async (req, res) => {
+  try {
+    const entryType = String(req.body.entry_type || '').toUpperCase();
+    const title = String(req.body.title || '').trim().slice(0, 120);
+    const amount = Number(req.body.amount);
+    const date = isValidIsoDate(String(req.body.date || '')) ? String(req.body.date) : getTodayDateString();
+    const month = /^\d{4}-\d{2}$/.test(String(req.body.month || '')) ? String(req.body.month) : date.slice(0, 7);
+    const note = String(req.body.note || '').trim().slice(0, 200);
+
+    if (!['EMI', 'EXPENSE', 'EARNING'].includes(entryType)) {
+      return res.status(400).json({ error: 'Type must be EMI, EXPENSE, or EARNING.' });
+    }
+    if (!title) {
+      return res.status(400).json({ error: 'Title / description is required.' });
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ error: 'Amount must be greater than 0.' });
+    }
+
+    const now = new Date().toISOString();
+    const rounded = Math.round(amount * 100) / 100;
+    const newId = await insertAndGetId(
+      'INSERT INTO business_entries (month, entry_type, title, amount, date, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [month, entryType, title, rounded, date, note, now]
+    );
+    res.status(201).json({
+      message: `${title} (₹${rounded}) added.`,
+      id: newId,
+    });
+  } catch (err) {
+    console.error('Add finance entry error:', err);
+    res.status(500).json({ error: 'Failed to save entry.' });
+  }
+});
+
+app.put('/api/admin/finance/:id', requireAdmin, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const entryType = String(req.body.entry_type || '').toUpperCase();
+    const title = String(req.body.title || '').trim().slice(0, 120);
+    const amount = Number(req.body.amount);
+    const date = isValidIsoDate(String(req.body.date || '')) ? String(req.body.date) : getTodayDateString();
+    const month = /^\d{4}-\d{2}$/.test(String(req.body.month || '')) ? String(req.body.month) : date.slice(0, 7);
+    const note = String(req.body.note || '').trim().slice(0, 200);
+
+    if (!['EMI', 'EXPENSE', 'EARNING'].includes(entryType)) {
+      return res.status(400).json({ error: 'Type must be EMI, EXPENSE, or EARNING.' });
+    }
+    if (!title) {
+      return res.status(400).json({ error: 'Title / description is required.' });
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ error: 'Amount must be greater than 0.' });
+    }
+
+    const rounded = Math.round(amount * 100) / 100;
+    const info = await execute(
+      'UPDATE business_entries SET month = ?, entry_type = ?, title = ?, amount = ?, date = ?, note = ? WHERE id = ?',
+      [month, entryType, title, rounded, date, note, id]
+    );
+    if (!info.changes) return res.status(404).json({ error: 'Entry not found.' });
+    res.json({ message: `${title} updated.` });
+  } catch (err) {
+    console.error('Update finance entry error:', err);
+    res.status(500).json({ error: 'Failed to update entry.' });
+  }
+});
+
+app.post('/api/admin/finance/copy-emi', requireAdmin, async (req, res) => {
+  try {
+    const month = String(req.body.month || '');
+    if (!/^\d{4}-\d{2}$/.test(month)) {
+      return res.status(400).json({ error: 'Valid target month (YYYY-MM) is required.' });
+    }
+    const [y, m] = month.split('-').map(Number);
+    const prevDt = new Date(y, m - 2, 1);
+    const prevMonth = `${prevDt.getFullYear()}-${String(prevDt.getMonth() + 1).padStart(2, '0')}`;
+
+    const prevFixed = await queryAll(
+      "SELECT entry_type, title, amount, note FROM business_entries WHERE month = ? AND entry_type IN ('EMI', 'EXPENSE')",
+      [prevMonth]
+    );
+    if (prevFixed.length === 0) {
+      return res.status(404).json({ error: `No EMI or expense entries found in ${prevMonth}.` });
+    }
+
+    const existing = await queryAll(
+      "SELECT entry_type, title FROM business_entries WHERE month = ? AND entry_type IN ('EMI', 'EXPENSE')",
+      [month]
+    );
+    const existingKeys = new Set(existing.map((e) => `${e.entry_type}|${e.title.toLowerCase()}`));
+
+    let copied = 0;
+    const now = new Date().toISOString();
+    const defaultDate = `${month}-01`;
+    for (const item of prevFixed) {
+      const key = `${item.entry_type}|${item.title.toLowerCase()}`;
+      if (existingKeys.has(key)) continue;
+      await insertAndGetId(
+        'INSERT INTO business_entries (month, entry_type, title, amount, date, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [month, item.entry_type, item.title, item.amount, defaultDate, item.note || '', now]
+      );
+      existingKeys.add(key);
+      copied++;
+    }
+
+    res.json({ message: copied > 0 ? `Copied ${copied} EMI/expense entries from ${prevMonth}.` : `All ${prevMonth} EMI/expense entries are already in ${month}.` });
+  } catch (err) {
+    console.error('Copy EMI error:', err);
+    res.status(500).json({ error: 'Failed to copy previous month entries.' });
+  }
+});
+
+app.delete('/api/admin/finance/:id', requireAdmin, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const adminPassword = String(req.headers['x-admin-password'] || (req.body && req.body.admin_password) || '');
+    if (!adminPassword) {
+      return res.status(401).json({ error: 'Admin password is required to delete an entry.' });
+    }
+    const admin = await queryOne('SELECT password_hash FROM admins WHERE id = ?', [req.admin.id]);
+    if (!admin || !verifyPassword(adminPassword, admin.password_hash)) {
+      return res.status(401).json({ error: 'Wrong admin password.' });
+    }
+    const info = await execute('DELETE FROM business_entries WHERE id = ?', [id]);
+    if (!info.changes) return res.status(404).json({ error: 'Entry not found.' });
+    res.json({ message: 'Entry deleted.' });
+  } catch (err) {
+    console.error('Delete finance entry error:', err);
+    res.status(500).json({ error: 'Failed to delete entry.' });
+  }
+});
+
 // ================= ADMIN SETTINGS & CLEANUP =================
 
 app.get('/api/admin/settings', requireAdmin, async (req, res) => {
