@@ -1582,10 +1582,12 @@
             .join('');
           advEntriesTableBody.querySelectorAll('[data-del-adv]').forEach((btn) => {
             btn.addEventListener('click', async () => {
-              if (!confirm('Delete this advance entry?')) return;
+              const pwd = prompt('Enter Admin Password to delete this advance entry:');
+              if (!pwd) return;
               try {
                 const r = await apiFetch(`/api/admin/advances/${btn.dataset.delAdv}`, {
                   method: 'DELETE',
+                  headers: { 'x-admin-password': pwd },
                 });
                 const d = await r.json();
                 if (r.ok) {
