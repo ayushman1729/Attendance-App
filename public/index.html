@@ -86,6 +86,62 @@
         </svg>
       </div>
 
+      <!-- Festival board: ise clock card ke turant neeche paste karo -->
+      <style>
+      .ny{display:block;width:66%;max-width:260px;margin:-20px auto 14px;overflow:visible;position:relative}
+      .sc-board{animation:sway 3s ease-in-out infinite alternate;transform-origin:160px 0}
+      .sc-rope{fill:none;stroke:#a16207;stroke-width:4.5;stroke-dasharray:7 1.5}
+      @keyframes sway{from{transform:translateY(-2px) rotate(-1.8deg)}to{transform:translateY(2px) rotate(1.8deg)}}
+      @media(prefers-reduced-motion:reduce){.sc-board{animation:none}}
+      </style>
+
+      <svg class="ny" id="ny" viewBox="0 0 320 96" style="display:none">
+        <g class="sc-board">
+          <path class="sc-rope" d="M24 -6L56 26M296 -6L264 26"/>
+          <rect x="28" y="22" width="264" height="66" rx="16" fill="#b91c1c" stroke="#fcd34d" stroke-width="6"/>
+          <circle cx="43" cy="36" r="4" fill="#fde68a"/><circle cx="277" cy="36" r="4" fill="#fde68a"/>
+          <text id="fest" x="160" y="62" text-anchor="middle" font-size="18" font-weight="800" fill="#fff7d6"></text>
+        </g>
+      </svg>
+
+      <script>
+      (() => {
+      // Festival board: [kab se, kab tak, message]. Har saal nayi dates daalo.
+      const FESTIVALS = [
+        ['2027-01-01','2027-01-03','Happy New Year 2027'],
+        ['2027-01-14','2027-01-15','Happy Makar Sankranti'],
+        ['2027-01-26','2027-01-26','Happy Republic Day'],
+        ['2027-03-06','2027-03-06','Happy Maha Shivratri'],
+        ['2027-03-10','2027-03-10','Eid Mubarak'],
+        ['2027-03-22','2027-03-23','Happy Holi'],
+        ['2027-08-15','2027-08-15','Happy Independence Day'],
+        ['2027-08-17','2027-08-17','Happy Raksha Bandhan'],
+        ['2027-08-25','2027-08-25','Happy Janmashtami'],
+        ['2027-09-04','2027-09-04','Happy Ganesh Chaturthi'],
+        ['2027-09-17','2027-09-17','Happy Vishwakarma Puja'],
+        ['2027-10-02','2027-10-02','Gandhi Jayanti'],
+        ['2027-10-09','2027-10-09','Happy Dussehra'],
+        ['2027-10-29','2027-10-29','Happy Diwali'],
+        ['2027-12-25','2027-12-25','Merry Christmas']
+      ];
+
+      // Testing: link ke end mein ?date=2027-03-22 lagao
+      const testDate = new URLSearchParams(location.search).get('date');
+      function festival() {
+        const today = testDate || new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Kolkata'}).format(Date.now());
+        const f = FESTIVALS.find(([from, to]) => today >= from && today <= to);
+        document.getElementById('ny').style.display = f ? '' : 'none';
+        if (!f) return;
+        document.getElementById('fest').textContent = f[2];
+        document.getElementById('fest').setAttribute('font-size', f[2].length > 19 ? 18 : 22);
+        document.getElementById('ny').setAttribute('aria-label', f[2]);
+      }
+
+      festival();
+      setInterval(festival, 60000);
+      })();
+      </script>
+
       <!-- Step 1: Employee Login (Mobile + PIN) -->
       <div class="card">
         <div class="step-header">
