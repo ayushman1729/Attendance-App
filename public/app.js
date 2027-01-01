@@ -1,5 +1,15 @@
 'use strict';
 
+// Auto-retry GET requests once after 450ms on transient mobile network/wake-up blips
+async function fetchGetWithRetry(url, options = {}) {
+  try {
+    return await fetch(url, options);
+  } catch (err) {
+    await new Promise((r) => setTimeout(r, 450));
+    return fetch(url, options);
+  }
+}
+
 // Global helper for toast notifications
 window.showToast = function (message, type = 'info') {
   const el = document.getElementById('toast');
@@ -754,7 +764,7 @@ async function lookupEmployee(rawMobile) {
       lookupBtn.textContent = 'Logging in...';
     }
     const headers = pinVal ? { 'x-employee-pin': pinVal } : {};
-    const res = await fetch(`/api/employees/lookup/${encodeURIComponent(digits)}`, { headers });
+    const res = await fetchGetWithRetry(`/api/employees/lookup/${encodeURIComponent(digits)}`, { headers });
     const data = await res.json();
     if (!res.ok) {
       // Clear saved credentials if PIN was changed or employee was deactivated/deleted
