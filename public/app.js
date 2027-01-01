@@ -749,6 +749,10 @@ async function lookupEmployee(rawMobile) {
       if (pinInput) pinInput.focus();
       return;
     }
+    if (lookupBtn) {
+      lookupBtn.disabled = true;
+      lookupBtn.textContent = 'Logging in...';
+    }
     const headers = pinVal ? { 'x-employee-pin': pinVal } : {};
     const res = await fetch(`/api/employees/lookup/${encodeURIComponent(digits)}`, { headers });
     const data = await res.json();
@@ -816,6 +820,11 @@ async function lookupEmployee(rawMobile) {
   } catch (err) {
     empError.textContent = 'Network error while checking mobile number.';
     empError.classList.remove('hidden');
+  } finally {
+    if (lookupBtn) {
+      lookupBtn.disabled = false;
+      lookupBtn.textContent = 'Login';
+    }
   }
 }
 
