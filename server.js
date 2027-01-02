@@ -1119,7 +1119,7 @@ app.get('/api/admin/report/export-xlsx', async (req, res) => {
         );
 
     const allRecords = await queryAll(
-      'SELECT employee_id, type, date, created_at FROM attendance WHERE date >= ? AND date <= ? ORDER BY created_at ASC',
+      'SELECT employee_id, type, date, created_at FROM attendance WHERE date >= ? AND date <= ? ORDER BY date ASC, created_at ASC, id ASC',
       [from, to]
     );
 
@@ -1263,7 +1263,7 @@ app.post('/api/admin/attendance/manual-checkout', requireAdmin, async (req, res)
     }
 
     const dayScans = await queryAll(
-      'SELECT id, type, created_at FROM attendance WHERE employee_id = ? AND date = ? ORDER BY created_at ASC',
+      'SELECT id, type, created_at FROM attendance WHERE employee_id = ? AND date = ? ORDER BY created_at ASC, id ASC',
       [employeeId, date]
     );
     if (dayScans.length === 0) {
@@ -1372,7 +1372,7 @@ app.post('/api/admin/attendance/manual-mark', requireAdmin, async (req, res) => 
     }
 
     const dayScans = await queryAll(
-      'SELECT id, type, created_at FROM attendance WHERE employee_id = ? AND date = ? ORDER BY created_at ASC',
+      'SELECT id, type, created_at FROM attendance WHERE employee_id = ? AND date = ? ORDER BY created_at ASC, id ASC',
       [employeeId, date]
     );
     const settings = await getSettings();
@@ -1635,7 +1635,7 @@ async function computeMonthlySalaries(month) {
     )
   );
   const allAttendance = await queryAll(
-    'SELECT employee_id, type, date, created_at FROM attendance WHERE date >= ? AND date <= ? ORDER BY created_at ASC',
+    'SELECT employee_id, type, date, created_at FROM attendance WHERE date >= ? AND date <= ? ORDER BY date ASC, created_at ASC, id ASC',
     [queryFrom, queryTo]
   );
   const allPaidLeaves = await queryAll(
