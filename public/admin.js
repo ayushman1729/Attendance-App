@@ -140,10 +140,20 @@
           const prefillOut = r.check_out
             ? new Date(r.check_out).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })
             : '18:00';
+          const sessionsPayload = sessions.length > 0
+            ? sessions.map((s) => ({
+                in_time: s.check_in
+                  ? new Date(s.check_in).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })
+                  : '09:30',
+                out_time: s.check_out
+                  ? new Date(s.check_out).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })
+                  : '18:00',
+              }))
+            : [{ in_time: prefillIn, out_time: prefillOut }];
           const manualBtn = r.status === 'PRESENT'
             ? hasOpen
               ? `<div class="edit-action-wrap" style="margin-top:4px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-daily-out="${data.date}" data-emp-id="${r.employee_id}" data-emp-name="${escapeHtml(r.name)}" data-out-time="${prefillOut}" data-mode="add">+ Mark Out</button></div>`
-              : `<div class="edit-action-wrap" style="margin-top:4px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-daily-mark="${data.date}" data-emp-id="${r.employee_id}" data-emp-name="${escapeHtml(r.name)}" data-in-time="${prefillIn}" data-out-time="${prefillOut}" data-mode="edit">Edit</button></div>`
+              : `<div class="edit-action-wrap" style="margin-top:4px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-daily-mark="${data.date}" data-emp-id="${r.employee_id}" data-emp-name="${escapeHtml(r.name)}" data-sessions="${escapeHtml(JSON.stringify(sessionsPayload))}" data-mode="edit">Edit</button></div>`
             : (r.status === 'ABSENT' && !isFuture)
               ? `<div class="edit-action-wrap" style="margin-top:4px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-daily-mark="${data.date}" data-emp-id="${r.employee_id}" data-emp-name="${escapeHtml(r.name)}" data-mode="add">+ Mark Present</button></div>`
               : '';
@@ -181,13 +191,16 @@
       });
       dailyTableBody.querySelectorAll('[data-daily-mark]').forEach((btn) => {
         btn.addEventListener('click', () => {
+          let sess = null;
+          if (btn.dataset.sessions) {
+            try { sess = JSON.parse(btn.dataset.sessions); } catch (_) {}
+          }
           openManualMarkModal(
             btn.dataset.empId,
             btn.dataset.empName,
             btn.dataset.dailyMark,
             btn.dataset.mode || 'add',
-            btn.dataset.inTime || '09:30',
-            btn.dataset.outTime || '18:00'
+            sess
           );
         });
       });
@@ -805,11 +818,21 @@
           const prefillOut = d.check_out
             ? new Date(d.check_out).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })
             : '18:00';
+          const sessionsPayload = sessions.length > 0
+            ? sessions.map((s) => ({
+                in_time: s.check_in
+                  ? new Date(s.check_in).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })
+                  : '09:30',
+                out_time: s.check_out
+                  ? new Date(s.check_out).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })
+                  : '18:00',
+              }))
+            : [{ in_time: prefillIn, out_time: prefillOut }];
           const manualBtn =
             d.status === 'PRESENT'
               ? hasOpen
                 ? `<div class="edit-action-wrap" style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-manual-out="${d.date}" data-emp-id="${data.employee.id}" data-emp-name="${escapeHtml(data.employee.name)}" data-out-time="${prefillOut}" data-mode="add">+ Mark Out</button></div>`
-                : `<div class="edit-action-wrap" style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-manual-mark="${d.date}" data-emp-id="${data.employee.id}" data-emp-name="${escapeHtml(data.employee.name)}" data-in-time="${prefillIn}" data-out-time="${prefillOut}" data-mode="edit">Edit</button></div>`
+                : `<div class="edit-action-wrap" style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-manual-mark="${d.date}" data-emp-id="${data.employee.id}" data-emp-name="${escapeHtml(data.employee.name)}" data-sessions="${escapeHtml(JSON.stringify(sessionsPayload))}" data-mode="edit">Edit</button></div>`
               : d.status === 'ABSENT'
                 ? `<div class="edit-action-wrap" style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.72rem;" data-manual-mark="${d.date}" data-emp-id="${data.employee.id}" data-emp-name="${escapeHtml(data.employee.name)}" data-mode="add">+ Mark Present</button></div>`
                 : '';
@@ -856,13 +879,16 @@
       });
       reportTableBody.querySelectorAll('[data-manual-mark]').forEach((btn) => {
         btn.addEventListener('click', () => {
+          let sess = null;
+          if (btn.dataset.sessions) {
+            try { sess = JSON.parse(btn.dataset.sessions); } catch (_) {}
+          }
           openManualMarkModal(
             btn.dataset.empId,
             btn.dataset.empName,
             btn.dataset.manualMark,
             btn.dataset.mode || 'add',
-            btn.dataset.inTime || '09:30',
-            btn.dataset.outTime || '18:00'
+            sess
           );
         });
       });
@@ -873,6 +899,16 @@
 
   if (loadReportBtn) {
     loadReportBtn.addEventListener('click', () => loadReport());
+  }
+  if (reportEmployeeSelect) {
+    reportEmployeeSelect.addEventListener('change', () => {
+      if (reportEmployeeSelect.value) loadReport();
+    });
+  }
+  if (reportMonthInput) {
+    reportMonthInput.addEventListener('change', () => {
+      if (reportEmployeeSelect && reportEmployeeSelect.value) loadReport();
+    });
   }
 
   if (exportAllXlsxBtn) {
@@ -2259,37 +2295,100 @@
   const manualMarkDate = document.getElementById('manualMarkDate');
   const manualMarkMode = document.getElementById('manualMarkMode');
   const manualMarkText = document.getElementById('manualMarkText');
-  const manualMarkInHour = document.getElementById('manualMarkInHour');
-  const manualMarkInMin = document.getElementById('manualMarkInMin');
-  const manualMarkInAmPm = document.getElementById('manualMarkInAmPm');
-  const manualMarkOutHour = document.getElementById('manualMarkOutHour');
-  const manualMarkOutMin = document.getElementById('manualMarkOutMin');
-  const manualMarkOutAmPm = document.getElementById('manualMarkOutAmPm');
+  const manualMarkSessionsWrap = document.getElementById('manualMarkSessionsWrap');
   const manualMarkTotalPreview = document.getElementById('manualMarkTotalPreview');
   const manualMarkNote = document.getElementById('manualMarkNote');
   const manualMarkPassword = document.getElementById('manualMarkPassword');
   const manualMarkError = document.getElementById('manualMarkError');
-  populate12hSelects(manualMarkInHour, manualMarkInMin);
-  populate12hSelects(manualMarkOutHour, manualMarkOutMin);
+
+  let activeMarkSessionPickers = [];
 
   function updateManualMarkTotal() {
     if (!manualMarkTotalPreview) return;
-    const [ih, im] = get12hPicker24(manualMarkInHour, manualMarkInMin, manualMarkInAmPm).split(':').map(Number);
-    const [oh, om] = get12hPicker24(manualMarkOutHour, manualMarkOutMin, manualMarkOutAmPm).split(':').map(Number);
-    const diff = oh * 60 + om - (ih * 60 + im);
-    if (diff <= 0) {
-      manualMarkTotalPreview.style.color = 'var(--danger)';
-      manualMarkTotalPreview.textContent = 'Check-Out time must be after Check-In time';
-    } else {
-      manualMarkTotalPreview.style.color = 'var(--primary)';
-      manualMarkTotalPreview.textContent = `Total Working Time: ${fmtDuration(diff)}`;
+    let totalMins = 0;
+    for (let i = 0; i < activeMarkSessionPickers.length; i++) {
+      const p = activeMarkSessionPickers[i];
+      const [ih, im] = get12hPicker24(p.inHour, p.inMin, p.inAmPm).split(':').map(Number);
+      const [oh, om] = get12hPicker24(p.outHour, p.outMin, p.outAmPm).split(':').map(Number);
+      const diff = oh * 60 + om - (ih * 60 + im);
+      if (diff <= 0) {
+        manualMarkTotalPreview.style.color = 'var(--danger)';
+        manualMarkTotalPreview.textContent =
+          activeMarkSessionPickers.length > 1
+            ? `Session ${i + 1}: Check-Out must be after Check-In`
+            : 'Check-Out time must be after Check-In time';
+        return;
+      }
+      totalMins += diff;
     }
+    manualMarkTotalPreview.style.color = 'var(--primary)';
+    manualMarkTotalPreview.textContent = `Total Working Time: ${fmtDuration(totalMins)}`;
   }
-  [manualMarkInHour, manualMarkInMin, manualMarkInAmPm, manualMarkOutHour, manualMarkOutMin, manualMarkOutAmPm].forEach((el) => {
-    if (el) el.addEventListener('change', updateManualMarkTotal);
-  });
 
-  function openManualMarkModal(empId, empName, date, mode = 'add', inTime = '09:30', outTime = '18:00') {
+  function renderManualMarkSessions(sessionsList) {
+    if (!manualMarkSessionsWrap) return;
+    manualMarkSessionsWrap.innerHTML = '';
+    activeMarkSessionPickers = [];
+    const list = Array.isArray(sessionsList) && sessionsList.length > 0 ? sessionsList : [{ in_time: '09:30', out_time: '18:00' }];
+    const multi = list.length > 1;
+
+    list.forEach((sess, idx) => {
+      const box = document.createElement('div');
+      box.style.cssText = multi
+        ? 'padding:10px 12px;border:1px solid var(--border);border-radius:10px;margin-bottom:10px;background:var(--surface-subtle);'
+        : 'margin-bottom:4px;';
+      if (multi) {
+        const hdr = document.createElement('div');
+        hdr.style.cssText = 'font-size:0.78rem;font-weight:700;color:var(--primary);margin-bottom:8px;';
+        hdr.textContent = `Session ${idx + 1}`;
+        box.appendChild(hdr);
+      }
+
+      const makeRow = (labelText) => {
+        const field = document.createElement('div');
+        field.className = 'field';
+        field.style.marginBottom = '8px';
+        const lbl = document.createElement('label');
+        lbl.className = 'field-label';
+        lbl.textContent = labelText;
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;gap:8px;align-items:center;';
+        const hSel = document.createElement('select');
+        hSel.style.flex = '1';
+        const colon = document.createElement('span');
+        colon.style.fontWeight = '700';
+        colon.textContent = ':';
+        const mSel = document.createElement('select');
+        mSel.style.flex = '1';
+        const apSel = document.createElement('select');
+        apSel.style.flex = '1';
+        apSel.innerHTML = '<option value="AM">AM</option><option value="PM">PM</option>';
+        populate12hSelects(hSel, mSel);
+        [hSel, mSel, apSel].forEach((el) => el.addEventListener('change', updateManualMarkTotal));
+        row.append(hSel, colon, mSel, apSel);
+        field.append(lbl, row);
+        box.appendChild(field);
+        return { hSel, mSel, apSel };
+      };
+
+      const inCtrl = makeRow('Check-In Time (IST)');
+      const outCtrl = makeRow('Check-Out Time (IST)');
+      set12hPicker(inCtrl.hSel, inCtrl.mSel, inCtrl.apSel, sess.in_time || '09:30');
+      set12hPicker(outCtrl.hSel, outCtrl.mSel, outCtrl.apSel, sess.out_time || '18:00');
+      activeMarkSessionPickers.push({
+        inHour: inCtrl.hSel,
+        inMin: inCtrl.mSel,
+        inAmPm: inCtrl.apSel,
+        outHour: outCtrl.hSel,
+        outMin: outCtrl.mSel,
+        outAmPm: outCtrl.apSel,
+      });
+      manualMarkSessionsWrap.appendChild(box);
+    });
+    updateManualMarkTotal();
+  }
+
+  function openManualMarkModal(empId, empName, date, mode = 'add', sessionsList = null) {
     if (!manualMarkModal) return;
     manualMarkEmpId.value = empId;
     manualMarkDate.value = date;
@@ -2299,14 +2398,12 @@
       mode === 'edit'
         ? `Edit Check-In &amp; Check-Out time for <strong>${escapeHtml(empName)}</strong> on <strong>${escapeHtml(date)}</strong>.`
         : `Mark Present for <strong>${escapeHtml(empName)}</strong> on <strong>${escapeHtml(date)}</strong>.`;
-    set12hPicker(manualMarkInHour, manualMarkInMin, manualMarkInAmPm, inTime || '09:30');
-    set12hPicker(manualMarkOutHour, manualMarkOutMin, manualMarkOutAmPm, outTime || '18:00');
-    updateManualMarkTotal();
+    renderManualMarkSessions(sessionsList);
     manualMarkNote.value = '';
     manualMarkPassword.value = '';
     manualMarkError.classList.add('hidden');
     manualMarkModal.classList.remove('hidden');
-    setTimeout(() => manualMarkInHour && manualMarkInHour.focus(), 50);
+    if (activeMarkSessionPickers[0]?.inHour) setTimeout(() => activeMarkSessionPickers[0].inHour.focus(), 50);
   }
   function hideManualMarkModal() {
     if (!manualMarkModal) return;
@@ -2321,14 +2418,19 @@
       e.preventDefault();
       manualMarkError.classList.add('hidden');
       try {
+        const sessionsPayload = activeMarkSessionPickers.map((p) => ({
+          in_time: get12hPicker24(p.inHour, p.inMin, p.inAmPm),
+          out_time: get12hPicker24(p.outHour, p.outMin, p.outAmPm),
+        }));
         const res = await apiFetch('/api/admin/attendance/manual-mark', {
           method: 'POST',
           body: JSON.stringify({
             employee_id: Number(manualMarkEmpId.value),
             date: manualMarkDate.value,
             mode: manualMarkMode ? manualMarkMode.value : 'add',
-            in_time: get12hPicker24(manualMarkInHour, manualMarkInMin, manualMarkInAmPm),
-            out_time: get12hPicker24(manualMarkOutHour, manualMarkOutMin, manualMarkOutAmPm),
+            sessions: sessionsPayload,
+            in_time: sessionsPayload[0]?.in_time,
+            out_time: sessionsPayload[0]?.out_time,
             note: manualMarkNote.value.trim(),
             admin_password: manualMarkPassword.value,
           }),

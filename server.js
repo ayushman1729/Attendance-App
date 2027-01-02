@@ -1321,16 +1321,18 @@ app.post('/api/admin/attendance/manual-checkout', requireAdmin, async (req, res)
   }
 });
 
-// Admin manual full-day attendance or edit Check-In & Check-Out (requires admin password)
+// Admin manual full-day attendance or edit Check-In & Check-Out (supports single or multiple sessions; requires admin password)
 app.post('/api/admin/attendance/manual-mark', requireAdmin, async (req, res) => {
   try {
     const employeeId = parseInt(req.body.employee_id, 10);
     const date = String(req.body.date || '').trim();
-    const inTime = String(req.body.in_time || '').trim(); // HH:MM (IST)
-    const outTime = String(req.body.out_time || '').trim(); // HH:MM (IST)
     const mode = req.body.mode === 'edit' ? 'edit' : 'add';
     const note = String(req.body.note || '').trim().slice(0, 180) || (mode === 'edit' ? 'Edited by Admin' : 'Manual Attendance by Admin');
     const adminPassword = String(req.body.admin_password || '');
+
+    const rawSessions = Array.isArray(req.body.sessions) && req.body.sessions.length > 0
+      ? req.body.sessions
+      : [{ in_time: req.body.in_time, out_time: req.body.out_time }];
 
     if (!adminPassword) {
       return res.status(401).json({ error: 'Admin password is required.' });
@@ -1339,33 +1341,34 @@ app.post('/api/admin/attendance/manual-mark', requireAdmin, async (req, res) => 
     if (!admin || !verifyPassword(adminPassword, admin.password_hash)) {
       return res.status(401).json({ error: 'Wrong admin password.' });
     }
-    if (
-      !employeeId ||
-      !isValidIsoDate(date) ||
-      !/^([01]\d|2[0-3]):[0-5]\d$/.test(inTime) ||
-      !/^([01]\d|2[0-3]):[0-5]\d$/.test(outTime)
-    ) {
-      return res.status(400).json({ error: 'Valid employee, date, Check-In, and Check-Out time are required.' });
+    if (!employeeId || !isValidIsoDate(date)) {
+      return res.status(400).json({ error: 'Valid employee and date are required.' });
     }
     if (date > getTodayDateString()) {
       return res.status(400).json({ error: 'Manual attendance cannot be marked for a future date.' });
     }
 
+    const parsedSessions = [];
+    for (let i = 0; i < rawSessions.length; i++) {
+      const inTime = String(rawSessions[i]?.in_time || '').trim();
+      const outTime = String(rawSessions[i]?.out_time || '').trim();
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(inTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(outTime)) {
+        return res.status(400).json({ error: `Valid Check-In and Check-Out time required for Session ${i + 1}.` });
+      }
+      const inDate = new Date(`${date}T${inTime}:00+05:30`);
+      const outDate = new Date(`${date}T${outTime}:00+05:30`);
+      if (Number.isNaN(inDate.getTime()) || Number.isNaN(outDate.getTime()) || outDate.getTime() <= inDate.getTime()) {
+        return res.status(400).json({ error: `Session ${i + 1}: Check-Out time must be after Check-In time.` });
+      }
+      if (date === getTodayDateString() && outDate.getTime() > Date.now() + 60000) {
+        return res.status(400).json({ error: `Session ${i + 1}: Check-Out time cannot be in the future for today.` });
+      }
+      parsedSessions.push({ inIso: inDate.toISOString(), outIso: outDate.toISOString() });
+    }
+
     const emp = await queryOne('SELECT * FROM employees WHERE id = ?', [employeeId]);
     if (!emp) {
       return res.status(404).json({ error: 'Employee not found.' });
-    }
-
-    const inDate = new Date(`${date}T${inTime}:00+05:30`);
-    const outDate = new Date(`${date}T${outTime}:00+05:30`);
-    if (Number.isNaN(inDate.getTime()) || Number.isNaN(outDate.getTime())) {
-      return res.status(400).json({ error: 'Invalid Check-In or Check-Out time.' });
-    }
-    if (outDate.getTime() <= inDate.getTime()) {
-      return res.status(400).json({ error: 'Check-Out time must be after Check-In time.' });
-    }
-    if (date === getTodayDateString() && outDate.getTime() > Date.now() + 60000) {
-      return res.status(400).json({ error: 'Check-Out time cannot be in the future for today.' });
     }
 
     const dayScans = await queryAll(
@@ -1375,30 +1378,33 @@ app.post('/api/admin/attendance/manual-mark', requireAdmin, async (req, res) => 
     const settings = await getSettings();
 
     if (mode === 'edit' && dayScans.length > 0) {
-      const firstIn = dayScans.find((s) => s.type === 'IN');
-      const lastOut = [...dayScans].reverse().find((s) => s.type === 'OUT');
-      if (firstIn) {
-        await execute('UPDATE attendance SET created_at = ?, note = ? WHERE id = ?', [inDate.toISOString(), note, firstIn.id]);
-      } else {
-        await insertAndGetId(
-          `INSERT INTO attendance
-           (employee_id, employee_name, mobile, type, photo_filename, photo_data, latitude, longitude, accuracy, distance_meters, status, note, date, created_at)
-           VALUES (?, ?, ?, 'IN', 'manual_admin_in', '', ?, ?, 0, 0, 'PRESENT', ?, ?, ?)`,
-          [emp.id, emp.name, emp.mobile, settings.office_lat, settings.office_lng, note, date, inDate.toISOString()]
-        );
-      }
-      if (lastOut) {
-        await execute('UPDATE attendance SET created_at = ?, note = ? WHERE id = ?', [outDate.toISOString(), note, lastOut.id]);
-      } else {
-        await insertAndGetId(
-          `INSERT INTO attendance
-           (employee_id, employee_name, mobile, type, photo_filename, photo_data, latitude, longitude, accuracy, distance_meters, status, note, date, created_at)
-           VALUES (?, ?, ?, 'OUT', 'manual_admin_out', '', ?, ?, 0, 0, 'PRESENT', ?, ?, ?)`,
-          [emp.id, emp.name, emp.mobile, settings.office_lat, settings.office_lng, note, date, outDate.toISOString()]
-        );
+      const inScans = dayScans.filter((s) => s.type === 'IN');
+      const outScans = dayScans.filter((s) => s.type === 'OUT');
+      for (let i = 0; i < parsedSessions.length; i++) {
+        const sess = parsedSessions[i];
+        if (inScans[i]) {
+          await execute('UPDATE attendance SET created_at = ?, note = ? WHERE id = ?', [sess.inIso, note, inScans[i].id]);
+        } else {
+          await insertAndGetId(
+            `INSERT INTO attendance
+             (employee_id, employee_name, mobile, type, photo_filename, photo_data, latitude, longitude, accuracy, distance_meters, status, note, date, created_at)
+             VALUES (?, ?, ?, 'IN', 'manual_admin_in', '', ?, ?, 0, 0, 'PRESENT', ?, ?, ?)`,
+            [emp.id, emp.name, emp.mobile, settings.office_lat, settings.office_lng, note, date, sess.inIso]
+          );
+        }
+        if (outScans[i]) {
+          await execute('UPDATE attendance SET created_at = ?, note = ? WHERE id = ?', [sess.outIso, note, outScans[i].id]);
+        } else {
+          await insertAndGetId(
+            `INSERT INTO attendance
+             (employee_id, employee_name, mobile, type, photo_filename, photo_data, latitude, longitude, accuracy, distance_meters, status, note, date, created_at)
+             VALUES (?, ?, ?, 'OUT', 'manual_admin_out', '', ?, ?, 0, 0, 'PRESENT', ?, ?, ?)`,
+            [emp.id, emp.name, emp.mobile, settings.office_lat, settings.office_lng, note, date, sess.outIso]
+          );
+        }
       }
       return res.json({
-        message: `Updated Check-In & Check-Out for ${emp.name} on ${date}.`,
+        message: `Updated ${parsedSessions.length > 1 ? `${parsedSessions.length} sessions` : 'Check-In & Check-Out'} for ${emp.name} on ${date}.`,
       });
     }
 
@@ -1406,18 +1412,20 @@ app.post('/api/admin/attendance/manual-mark', requireAdmin, async (req, res) => 
       return res.status(400).json({ error: 'Attendance already exists for this date. Use Edit instead.' });
     }
 
-    await insertAndGetId(
-      `INSERT INTO attendance
-       (employee_id, employee_name, mobile, type, photo_filename, photo_data, latitude, longitude, accuracy, distance_meters, status, note, date, created_at)
-       VALUES (?, ?, ?, 'IN', 'manual_admin_in', '', ?, ?, 0, 0, 'PRESENT', ?, ?, ?)`,
-      [emp.id, emp.name, emp.mobile, settings.office_lat, settings.office_lng, note, date, inDate.toISOString()]
-    );
-    await insertAndGetId(
-      `INSERT INTO attendance
-       (employee_id, employee_name, mobile, type, photo_filename, photo_data, latitude, longitude, accuracy, distance_meters, status, note, date, created_at)
-       VALUES (?, ?, ?, 'OUT', 'manual_admin_out', '', ?, ?, 0, 0, 'PRESENT', ?, ?, ?)`,
-      [emp.id, emp.name, emp.mobile, settings.office_lat, settings.office_lng, note, date, outDate.toISOString()]
-    );
+    for (const sess of parsedSessions) {
+      await insertAndGetId(
+        `INSERT INTO attendance
+         (employee_id, employee_name, mobile, type, photo_filename, photo_data, latitude, longitude, accuracy, distance_meters, status, note, date, created_at)
+         VALUES (?, ?, ?, 'IN', 'manual_admin_in', '', ?, ?, 0, 0, 'PRESENT', ?, ?, ?)`,
+        [emp.id, emp.name, emp.mobile, settings.office_lat, settings.office_lng, note, date, sess.inIso]
+      );
+      await insertAndGetId(
+        `INSERT INTO attendance
+         (employee_id, employee_name, mobile, type, photo_filename, photo_data, latitude, longitude, accuracy, distance_meters, status, note, date, created_at)
+         VALUES (?, ?, ?, 'OUT', 'manual_admin_out', '', ?, ?, 0, 0, 'PRESENT', ?, ?, ?)`,
+        [emp.id, emp.name, emp.mobile, settings.office_lat, settings.office_lng, note, date, sess.outIso]
+      );
+    }
 
     res.status(201).json({
       message: `Manual attendance saved for ${emp.name} on ${date}.`,

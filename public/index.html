@@ -558,7 +558,6 @@
               <label class="field-label" for="reportMonthInput">Month</label>
               <input id="reportMonthInput" type="month" />
             </div>
-            <button id="loadReportBtn" class="btn btn-primary" type="button">View Report</button>
             <button id="exportReportCsvBtn" class="btn btn-outline" type="button" disabled>Export CSV</button>
             <button id="toggleReportEditBtn" class="btn btn-outline" type="button" title="Edit / Mark Attendance" aria-label="Edit / Mark Attendance" style="padding:8px 11px;display:inline-flex;align-items:center;gap:6px;">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
@@ -1267,30 +1266,7 @@
         <input id="manualMarkEmpId" type="hidden" />
         <input id="manualMarkDate" type="hidden" />
         <input id="manualMarkMode" type="hidden" value="add" />
-        <div class="field">
-          <label class="field-label">Check-In Time (IST)</label>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <select id="manualMarkInHour" aria-label="Check-In Hour" style="flex:1;"></select>
-            <span style="font-weight:700;">:</span>
-            <select id="manualMarkInMin" aria-label="Check-In Minute" style="flex:1;"></select>
-            <select id="manualMarkInAmPm" aria-label="Check-In AM/PM" style="flex:1;">
-              <option value="AM" selected>AM</option>
-              <option value="PM">PM</option>
-            </select>
-          </div>
-        </div>
-        <div class="field">
-          <label class="field-label">Check-Out Time (IST)</label>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <select id="manualMarkOutHour" aria-label="Check-Out Hour" style="flex:1;"></select>
-            <span style="font-weight:700;">:</span>
-            <select id="manualMarkOutMin" aria-label="Check-Out Minute" style="flex:1;"></select>
-            <select id="manualMarkOutAmPm" aria-label="Check-Out AM/PM" style="flex:1;">
-              <option value="AM">AM</option>
-              <option value="PM" selected>PM</option>
-            </select>
-          </div>
-        </div>
+        <div id="manualMarkSessionsWrap" style="max-height:42vh;overflow-y:auto;"></div>
         <div id="manualMarkTotalPreview" style="margin-bottom:12px;padding:8px 12px;border-radius:8px;background:var(--bg);font-size:0.86rem;font-weight:700;color:var(--primary);">
           Total Working Time: 8 hr 30 min
         </div>
@@ -1398,7 +1374,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="app.js?v=20270101b"></script>
-  <script src="admin.js?v=20270102e"></script>
+  <script src="admin.js?v=20270102f"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
